@@ -1,0 +1,25 @@
+﻿| Tên vật phẩm | Tác dụng |
+| --- | --- |
+| **Resplendent Plate Armor** | Nhận **+1|+2**. |
+| **Chain Vest** | Nhận **Kiên Cường (Tough)**. |
+| **Consuming Wrath** | Nhận **+3|+0**, nhưng nhận cảm tử
+| **Miraculous Melody** | **Hòa Hợp (Attune)** *(Khi triệu hồi, hồi 1 mana phép)*. |
+| **Coralcrush Gauntlets** | Nhận **Áp Đảo (Overwhelm)**. |
+| **Frost Spikes** | **Khi triệu hồi:** Gây **Đóng Băng (Frostbite)** lên kẻ địch mạnh nhất. |
+| **Ancient Coin** | Giảm **1 mana** tiêu hao. |
+| **Locket of the Iron Solari** | **Khi triệu hồi:** Ban cho tôi **Lá Chắn (Barrier)** trong vòng này. |
+| **Serrated Dirk** | Nhận **Thách Đấu (Challenger)**. |
+| **Skirmisher's Sabre** | Nhận **Tấn Công Nhanh (Quick Attack)**. |
+| **Greatclub** | Nhận **+2|+0**. |
+| **Giant's Belt** | Nhận **+0|+2**. |
+| **Fae's Favor** | Nhận **Tiên Linh (Fae)** và **Định Mệnh (Fated)**. |
+| **Dragon Leather** | Nhận **+1|+1** và **Cuồng Nộ (Fury)**. |
+| **Philosopher's Stone** | **Khi triệu hồi:** Rút 1 lá bài. |
+
+| **Pickaxe** | Nhận **+2|+0**. |
+| **Golden Pan** | **Khi triệu hồi:** Triệu hồi 1 **Poro** s
+
+| **Speed Wraps** | ở sântấn công ngay khi được triệu hồi)*. |
+| **Studded Leather** | Nhận **+1|+1**.
+
+ |
