@@ -254,8 +254,11 @@ fun ChampionDetailScreen(
                         )
                     }
 
+                    val effectiveDeck = remember(champion.id, champion.baseDeck, loadout.championLevel) {
+                        CardCatalog.applyLevelDeckItems(champion.id, champion.baseDeck, loadout.championLevel)
+                    }
                     val activeDeckEntry = if (selectedSection == ChampionSection.STARTER_DECK) {
-                        champion.baseDeck.find { it.cardId == selectedDeckCardId }
+                        effectiveDeck.find { it.cardId == selectedDeckCardId }
                     } else {
                         null
                     }
@@ -875,7 +878,10 @@ private fun ChampionSectionContent(
 
         ChampionSection.STARTER_DECK -> {
             Column(modifier = Modifier.fillMaxSize()) {
-                val totalCards = remember(champion.baseDeck) { champion.baseDeck.sumOf { it.copies } }
+                val effectiveDeck = remember(champion.id, champion.baseDeck, loadout.championLevel) {
+                    CardCatalog.applyLevelDeckItems(champion.id, champion.baseDeck, loadout.championLevel)
+                }
+                val totalCards = remember(effectiveDeck) { effectiveDeck.sumOf { it.copies } }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -898,7 +904,7 @@ private fun ChampionSectionContent(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(bottom = 6.dp)
                 ) {
-                    items(champion.baseDeck, key = { it.cardId }) { entry ->
+                    items(effectiveDeck, key = { it.cardId }) { entry ->
                         val card = CardCatalog.getCard(entry.cardId)
                         SlimDeckCardStrip(
                             entry = entry,

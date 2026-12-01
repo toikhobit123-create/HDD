@@ -140,10 +140,7 @@ internal object CombatResolutionEngine {
         if (attackerId == null) return state.copy(selectedAttackerForChallenger = null)
         val unit = state.playerBoard.find { it.instanceId == attackerId } ?: return state
         val hasVulnerableTarget = state.enemyBoard.any {
-            (it.keywords.contains(Keyword.VULNERABLE) || it.keywords.contains(Keyword.AGITATED)) &&
-                it.template.type != CardType.LANDMARK &&
-                !it.isStunned &&
-                !it.isShackled
+            (it.keywords.contains(Keyword.VULNERABLE) || it.keywords.contains(Keyword.AGITATED)) && it.canBeChallenged
         }
         if ((!unit.keywords.contains(Keyword.CHALLENGER) && !hasVulnerableTarget) ||
             !state.attackingUnitIds.contains(attackerId)
@@ -166,7 +163,7 @@ internal object CombatResolutionEngine {
             !enemy.keywords.contains(Keyword.VULNERABLE) &&
             !enemy.keywords.contains(Keyword.AGITATED)
         ) return state
-        if (enemy.template.type == CardType.LANDMARK || enemy.isStunned || enemy.isShackled) return state
+        if (!enemy.canBeChallenged) return state
 
         val updated = state.challengedPairings.toMutableMap()
         updated.entries.find { it.value == enemyId }?.let { updated.remove(it.key) }
@@ -203,8 +200,19 @@ internal object CombatResolutionEngine {
         val allScout = attackers.all { it.keywords.contains(Keyword.SCOUT) }
         val scoutRally = allScout && !s.scoutUsedThisRound
 
+        // Reveal Disguise on attacking units
+        if (attackers.any { it.disguisedAs != null }) {
+            val atkSet = s.attackingUnitIds.toSet()
+            s = s.copy(playerBoard = s.playerBoard.map { u ->
+                if (u.instanceId in atkSet && u.disguisedAs != null) u.copy(disguisedAs = null) else u
+            })
+        }
+
         // 1. Lurk: check top of deck when a Lurker attacks (once per round)
         s = triggerPlayerLurkIfEligible(s, attackers, logs)
+
+        // 2. Hallowed: grant +X|+0 this round to the leftmost attacking ally
+        s = applyHallowedAttackBuff(s, s.attackingUnitIds, playerIsAttacking = true, logs = logs)
 
         // 3. Support: each attacker with Support buffs the ally immediately to its right (left-to-right)
         s = applyAttackSupportBuffs(s, s.attackingUnitIds, playerIsAttacking = true, logs = logs)
@@ -377,7 +385,7 @@ internal object CombatResolutionEngine {
         }.take(6)
         val lockedBlocks = s.challengedPairings.filter { (atkId, enemyId) ->
             survivingAttackerIds.contains(atkId) &&
-                s.enemyBoard.any { it.instanceId == enemyId && !it.isStunned && !it.isShackled }
+                s.enemyBoard.any { it.instanceId == enemyId && it.canBeChallenged }
         }
 
         logs.add("Tuyên bố tấn công với ${survivingAttackerIds.size} quân! Địch đang chọn quân chặn...")
@@ -861,13 +869,13 @@ internal object CombatResolutionEngine {
             val postAtkBoard = if (playerIsAttacking) s.playerBoard else s.enemyBoard
             val postAtk = postAtkBoard.find { it.instanceId == atkId }
             if (attackerStruck && postAtk != null && !postAtk.isStunned && postAtk.keywords.contains(Keyword.EPHEMERAL)) {
-                s = removeUnit(s, postAtk.instanceId, isEnemy = !playerIsAttacking, logs = logs, rng = activeRng)
+                s = removeUnit(s, postAtk.instanceId, isEnemy = !playerIsAttacking, logs = logs, rng = activeRng, countsAsSlay = false)
             }
             if (activeBlk != null) {
                 val postBlkBoard = if (playerIsAttacking) s.enemyBoard else s.playerBoard
                 val postBlk = postBlkBoard.find { it.instanceId == activeBlk.instanceId }
                 if (blockerStruck && postBlk != null && !postBlk.isStunned && postBlk.keywords.contains(Keyword.EPHEMERAL)) {
-                    s = removeUnit(s, postBlk.instanceId, isEnemy = playerIsAttacking, logs = logs, rng = activeRng)
+                    s = removeUnit(s, postBlk.instanceId, isEnemy = playerIsAttacking, logs = logs, rng = activeRng, countsAsSlay = false)
                 }
             }
             if (s.phase == CombatPhase.GAME_OVER) break
@@ -949,8 +957,9 @@ internal object CombatResolutionEngine {
         unitId: String,
         isEnemy: Boolean,
         logs: MutableList<String>,
-        rng: Random = Random.Default
-    ): CombatState = com.example.engine.removeUnit(state, unitId, isEnemy, logs, rng)
+        rng: Random = Random.Default,
+        countsAsSlay: Boolean = true
+    ): CombatState = com.example.engine.removeUnit(state, unitId, isEnemy, logs, rng, countsAsSlay)
 
     fun recallUnit(
         state: CombatState,
@@ -1107,6 +1116,34 @@ internal object CombatResolutionEngine {
         )
     }
 
+    internal fun applyHallowedAttackBuff(
+        state: CombatState,
+        orderedAttackerIds: List<String>,
+        playerIsAttacking: Boolean,
+        logs: MutableList<String>
+    ): CombatState {
+        val hallowedCount = if (playerIsAttacking) state.playerHallowedDeadCount else state.enemyHallowedDeadCount
+        if (hallowedCount <= 0 || orderedAttackerIds.isEmpty()) return state
+        val board = if (playerIsAttacking) state.playerBoard else state.enemyBoard
+        val firstAttacker = orderedAttackerIds.firstNotNullOfOrNull { id ->
+            board.find { it.instanceId == id && it.template.type != CardType.LANDMARK }
+        } ?: return state
+        val nextTempPow = state.roundTempPowerBuffs +
+            (firstAttacker.instanceId to ((state.roundTempPowerBuffs[firstAttacker.instanceId] ?: 0) + hallowedCount))
+        val updatedBoard = board.map { u ->
+            if (u.instanceId == firstAttacker.instanceId) {
+                val buffed = u.copy(power = u.power + hallowedCount)
+                if (playerIsAttacking) RoundEngine.applyPluckyPoroEmpowerment(buffed) else buffed
+            } else u
+        }
+        logs.add("Ước Nguyện: ${firstAttacker.template.name} nhận +$hallowedCount|+0 trong vòng này!")
+        return if (playerIsAttacking) {
+            state.copy(playerBoard = updatedBoard, roundTempPowerBuffs = nextTempPow)
+        } else {
+            state.copy(enemyBoard = updatedBoard, roundTempPowerBuffs = nextTempPow)
+        }
+    }
+
     fun applyAttackSupportBuffs(
         state: CombatState,
         orderedAttackerIds: List<String>,
@@ -1201,12 +1238,14 @@ internal object CombatResolutionEngine {
         val board = if (isPlayerStriker) s.playerBoard else s.enemyBoard
         val striker = board.find { it.instanceId == strikerId }
         val updatedBoard = board.map { u ->
-            if (u.instanceId == strikerId &&
-                u.template.id != "card_lux" &&
-                u.template.id != "card_viego" &&
-                u.template.id != "card_tahm_kench"
-            ) {
-                u.copy(levelProgress = u.levelProgress + 1)
+            if (u.instanceId == strikerId) {
+                val shouldProgress = u.template.id != "card_lux" &&
+                    u.template.id != "card_viego" &&
+                    u.template.id != "card_tahm_kench"
+                u.copy(
+                    levelProgress = if (shouldProgress) u.levelProgress + 1 else u.levelProgress,
+                    disguisedAs = null
+                )
             } else u
         }
         val isReputation = isPlayerStriker && (striker?.effectivePower ?: 0) >= 5
@@ -1244,10 +1283,33 @@ internal object CombatResolutionEngine {
         if (validAttackers.isEmpty()) return s
         val validIds = validAttackers.map { it.instanceId }
 
-        if (playerIsAttacking) {
-            s = triggerPlayerLurkIfEligible(s, validAttackers, logs)
+        if (validAttackers.any { it.disguisedAs != null }) {
+            val idSet = validIds.toSet()
+            s = if (playerIsAttacking) {
+                s.copy(playerBoard = s.playerBoard.map { if (it.instanceId in idSet) it.copy(disguisedAs = null) else it })
+            } else {
+                s.copy(enemyBoard = s.enemyBoard.map { if (it.instanceId in idSet) it.copy(disguisedAs = null) else it })
+            }
         }
 
+        if (playerIsAttacking) {
+            s = triggerPlayerLurkIfEligible(s, validAttackers, logs)
+        } else {
+            val hasEnemyLurk = validAttackers.any { !it.isSilenced && it.keywords.contains(Keyword.LURK) }
+            val topEnemyCard = s.enemyDrawPile.firstOrNull() ?: s.enemyDrawPool.firstOrNull()
+            if (!s.enemyLurkTriggeredThisRound && hasEnemyLurk && topEnemyCard?.keywords?.contains(Keyword.LURK) == true) {
+                s = s.copy(
+                    enemyLurkTriggeredThisRound = true,
+                    enemyLurkBonus = s.enemyLurkBonus + 1,
+                    enemyBoard = s.enemyBoard.map {
+                        if (!it.isSilenced && it.keywords.contains(Keyword.LURK)) it.copy(power = it.power + 1) else it
+                    }
+                )
+                logs.add("Ẩn Nấp của địch kích hoạt! Quân Ẩn Nấp nhận +1|+0.")
+            }
+        }
+
+        s = applyHallowedAttackBuff(s, validIds, playerIsAttacking = playerIsAttacking, logs = logs)
         s = applyAttackSupportBuffs(s, validIds, playerIsAttacking = playerIsAttacking, logs = logs)
 
         validAttackers.forEach { atk ->

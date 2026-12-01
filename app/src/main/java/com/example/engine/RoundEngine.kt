@@ -1110,11 +1110,11 @@ internal object RoundEngine {
 
         val ephemeralPlayerIds = s.playerBoard.filter { it.keywords.contains(Keyword.EPHEMERAL) }.map { it.instanceId }
         ephemeralPlayerIds.forEach { id ->
-            s = CombatResolutionEngine.removeUnit(s, id, isEnemy = false, logs = logs)
+            s = CombatResolutionEngine.removeUnit(s, id, isEnemy = false, logs = logs, countsAsSlay = false)
         }
         val ephemeralEnemyIds = s.enemyBoard.filter { it.keywords.contains(Keyword.EPHEMERAL) }.map { it.instanceId }
         ephemeralEnemyIds.forEach { id ->
-            s = CombatResolutionEngine.removeUnit(s, id, isEnemy = true, logs = logs)
+            s = CombatResolutionEngine.removeUnit(s, id, isEnemy = true, logs = logs, countsAsSlay = false)
         }
 
         if (canonicalEnemyPowerKey(s.encounterNode.enemyPowerTitle) == "UNDYING_LEGION" &&
@@ -1278,6 +1278,8 @@ internal object RoundEngine {
             enemyCardsPlayedThisRound = 0,
             enemyUnitsDiedThisRound = emptyList(),
             playerSpellsPlayedThisRound = 0,
+            playerSpellsAndSkillsLastRound = s.playerSpellsAndSkillsThisRound,
+            playerSpellsAndSkillsThisRound = 0,
             firstSpellRefilledThisRound = false,
             playerPlunderActive = false,
             followersPlayedThisRound = 0,
@@ -1361,21 +1363,80 @@ internal object RoundEngine {
     }
 
     fun applyDeepBoardBuffs(state: CombatState, logs: MutableList<String>): CombatState {
-        if (state.playerDrawPile.size > 15) return state
-        var changed = false
-        val updated = state.playerBoard.map { u ->
-            if (!u.isSilenced && u.keywords.contains(Keyword.DEEP) && !u.hasDeepBonusApplied) {
-                changed = true
-                logs.add("${u.template.name} đạt Thẩm Sâu (+3|+3)!")
-                u.copy(
-                    power = u.power + 3,
-                    health = u.health + 3,
-                    maxHealth = u.maxHealth + 3,
-                    hasDeepBonusApplied = true
-                )
-            } else u
+        var s = state
+        if (s.playerDrawPile.size <= 15) {
+            var changed = false
+            val updated = s.playerBoard.map { u ->
+                if (!u.isSilenced && u.keywords.contains(Keyword.DEEP) && !u.hasDeepBonusApplied) {
+                    changed = true
+                    logs.add("${u.template.name} đạt Thẩm Sâu (+3|+3)!")
+                    u.copy(
+                        power = u.power + 3,
+                        health = u.health + 3,
+                        maxHealth = u.maxHealth + 3,
+                        hasDeepBonusApplied = true
+                    )
+                } else u
+            }
+            if (changed) s = s.copy(playerBoard = updated)
         }
-        return if (changed) state.copy(playerBoard = updated) else state
+        if (s.hasFiniteEnemyDeck && s.enemyDrawPile.size <= 15) {
+            var enemyChanged = false
+            val updatedEnemy = s.enemyBoard.map { u ->
+                if (!u.isSilenced && u.keywords.contains(Keyword.DEEP) && !u.hasDeepBonusApplied) {
+                    enemyChanged = true
+                    logs.add("${u.template.name} của địch đạt Thẩm Sâu (+3|+3)!")
+                    u.copy(
+                        power = u.power + 3,
+                        health = u.health + 3,
+                        maxHealth = u.maxHealth + 3,
+                        hasDeepBonusApplied = true
+                    )
+                } else u
+            }
+            if (enemyChanged) s = s.copy(enemyBoard = updatedEnemy)
+        }
+        return s
+    }
+
+    fun tossCards(
+        state: CombatState,
+        count: Int,
+        isPlayer: Boolean,
+        logs: MutableList<String>
+    ): CombatState {
+        if (count <= 0) return state
+        var s = state
+        if (isPlayer) {
+            val pile = s.playerDrawPile.toMutableList()
+            val indicesToRemove = mutableListOf<Int>()
+            for (idx in pile.indices.reversed()) {
+                if (indicesToRemove.size >= count) break
+                if (!pile[idx].template.isChampion) {
+                    indicesToRemove += idx
+                }
+            }
+            if (indicesToRemove.isNotEmpty()) {
+                indicesToRemove.forEach { pile.removeAt(it) }
+                s = s.copy(playerDrawPile = pile)
+                logs.add("Quăng ${indicesToRemove.size} lá bài không phải Anh Hùng từ đáy bộ bài!")
+            }
+        } else {
+            val pile = s.enemyDrawPile.toMutableList()
+            val indicesToRemove = mutableListOf<Int>()
+            for (idx in pile.indices.reversed()) {
+                if (indicesToRemove.size >= count) break
+                if (!pile[idx].isChampion) {
+                    indicesToRemove += idx
+                }
+            }
+            if (indicesToRemove.isNotEmpty()) {
+                indicesToRemove.forEach { pile.removeAt(it) }
+                s = s.copy(enemyDrawPile = pile)
+                logs.add("Địch Quăng ${indicesToRemove.size} lá bài không phải Anh Hùng từ đáy bộ bài!")
+            }
+        }
+        return applyDeepBoardBuffs(s, logs)
     }
 
     fun refreshEvolveAndSeenKeywords(state: CombatState, logs: MutableList<String>): CombatState {

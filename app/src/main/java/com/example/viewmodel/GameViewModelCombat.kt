@@ -41,7 +41,7 @@ fun GameViewModel.quickStartBattle() {
             it.type == NodeType.MID_BOSS || it.type == NodeType.FINAL_BOSS
     } ?: return
 
-    val initialDeck = applyLevelDeckItems(champion.baseDeck, loadout.championLevel)
+    val initialDeck = applyLevelDeckItems(champion.baseDeck, loadout.championLevel, fallbackChampId)
 
     val run = RunState(
         runId = UUID.randomUUID().toString().take(8),

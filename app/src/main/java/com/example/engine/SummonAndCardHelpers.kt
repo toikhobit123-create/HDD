@@ -4,6 +4,7 @@ import com.example.model.CardCatalog
 import com.example.model.CardTemplate
 import com.example.model.CardType
 import com.example.model.HandCardInstance
+import com.example.model.ItemTemplate
 import com.example.model.Keyword
 import com.example.model.Region
 import com.example.model.UnitOnBoard
@@ -207,6 +208,13 @@ internal fun summonPlayerUnit(
                 logs.add("Tầm Pháp Tưởng Khách nhận +2|+2!")
             }
         }
+    }
+
+    if (tmpl.id == "card_tham_minh_ho_ve" &&
+        (s.playerAlliesDiedCountThisRound > 0 || s.playerAllyDiedThisRound)
+    ) {
+        keywords = keywords + Keyword.LIFESTEAL + Keyword.TOUGH
+        logs.add("Thậm Minh Hộ Vệ nhận Hút Máu và Kiên Cường!")
     }
 
     val stygianNightfallBuff = if (tmpl.id == "card_stygian_onlooker" && s.playerCardsPlayedThisRound > 1) 2 else 0
@@ -586,6 +594,27 @@ internal fun summonPlayerUnit(
                 logs.add("Trung Sĩ Tiên Phong (Triệu Hồi): Tạo trên tay 1 lá Vì Demacia!.")
             }
         }
+        "card_linh_moi_tot_bung" -> {
+            var gaveBarrier = false
+            s = s.copy(playerBoard = s.playerBoard.map { u ->
+                if (u.template.type != CardType.LANDMARK && u.equippedGear != null) {
+                    gaveBarrier = true
+                    u.copy(hasBarrier = true)
+                } else u
+            })
+            if (gaveBarrier) {
+                s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+                logs.add("Lính Mới Tốt Bụng trao Lá Chắn cho đồng minh Đã Trang Bị trong vòng này!")
+            }
+        }
+        "card_tam_phap_ky_di" -> {
+            val allyIds = s.playerBoard
+                .filter { it.instanceId != unitId && it.template.type != CardType.LANDMARK }
+                .map { it.instanceId }
+            allyIds.forEach { allyId ->
+                s = applySpirit(s, allyId, isEnemy = false, stacks = 1, logs = logs)
+            }
+        }
     }
 
     s = grantFleetfeatherChallengerOnSummon(s, newlySummonedId = unit.instanceId, forPlayer = true)
@@ -765,6 +794,66 @@ internal fun summonPlayerUnit(
     return RoundEngine.syncChampionSpellsInHand(CombatEngine.advanceRngStep(s, rng)) to unitId
 }
 
+internal fun grantRandomCommonItemToStrongestAlly(
+    state: CombatState,
+    logs: MutableList<String>,
+    rng: Random = Random.Default
+): CombatState {
+    val activeRng = CombatEngine.resolveRng(state, rng)
+    val strongestAlly = state.playerBoard
+        .filter { it.template.type != CardType.LANDMARK && it.health > 0 }
+        .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health }.thenBy { it.template.cost })
+        ?: return state
+    val commonPool = CardCatalog.commonMapItems
+    if (commonPool.isEmpty()) return state
+    val chosenItem = commonPool.random(activeRng)
+    val updated = grantItemToUnitOnBoard(state, strongestAlly.instanceId, chosenItem, logs)
+    return CombatEngine.advanceRngStep(updated, rng)
+}
+
+internal fun grantItemToUnitOnBoard(
+    state: CombatState,
+    unitId: String,
+    item: ItemTemplate,
+    logs: MutableList<String>
+): CombatState {
+    val target = state.playerBoard.find { it.instanceId == unitId && it.template.type != CardType.LANDMARK }
+        ?: return state
+    var s = state
+    val addedPower = item.bonusPower + item.spiritStacks
+    val addedHealth = item.bonusHealth + item.spiritStacks
+    val addedKeywords = item.allGrantedKeywords
+    s = s.copy(
+        playerBoard = s.playerBoard.map { u ->
+            if (u.instanceId == unitId) {
+                val nextPower = maxOf(0, u.power + addedPower)
+                val nextHealth = maxOf(1, u.health + addedHealth)
+                val nextMaxHealth = maxOf(1, u.maxHealth + addedHealth)
+                RoundEngine.applyPluckyPoroEmpowerment(
+                    u.copy(
+                        power = nextPower,
+                        health = nextHealth,
+                        maxHealth = nextMaxHealth,
+                        keywords = u.keywords + addedKeywords,
+                        impactStacks = u.impactStacks + item.impactStacks,
+                        spiritStacks = u.spiritStacks + item.spiritStacks,
+                        hasBarrier = u.hasBarrier || addedKeywords.contains(Keyword.BARRIER),
+                        hasSpellShield = u.hasSpellShield || addedKeywords.contains(Keyword.SPELLSHIELD),
+                        hasDeathless = u.hasDeathless || addedKeywords.contains(Keyword.DEATHLESS),
+                        attachedItems = u.attachedItems + item
+                    )
+                )
+            } else u
+        }
+    )
+    if (addedKeywords.contains(Keyword.ATTUNE)) {
+        s = s.copy(playerSpellMana = minOf(3, s.playerSpellMana + 1))
+    }
+    s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+    logs.add("Máy Chế Tạo Hextech I: Ban ${item.name} cho ${target.template.name}!")
+    return s
+}
+
 internal fun summonEnemyUnitFromPool(
     state: CombatState,
     chosen: CardTemplate,
@@ -841,6 +930,14 @@ internal fun summonEnemyUnitFromPool(
     if (isMatchLeveledChamp) {
         finalPow += chosen.levelUpPowerBonus
         finalHp += chosen.levelUpHealthBonus
+    }
+
+    if (chosen.id == "card_tham_minh_ho_ve" &&
+        (s.enemyAllyDiedThisRound || s.enemyUnitsDiedThisRound.isNotEmpty())
+    ) {
+        extraKw.add(Keyword.LIFESTEAL)
+        extraKw.add(Keyword.TOUGH)
+        logs.add("Thậm Minh Hộ Vệ của địch nhận Hút Máu và Kiên Cường!")
     }
 
     val combinedKeywords = chosen.keywords + extraKw
@@ -993,6 +1090,26 @@ internal fun summonEnemyUnitFromPool(
                     rng = activeRng
                 )
                 logs.add("Chạng Vạng: Bóng Đêm Bao Trùm triệu hồi 1 Quái Thú Chết Chóc Cảm Tử!")
+            }
+        }
+        "card_linh_moi_tot_bung" -> {
+            var gaveBarrier = false
+            s = s.copy(enemyBoard = s.enemyBoard.map { u ->
+                if (u.template.type != CardType.LANDMARK && u.equippedGear != null) {
+                    gaveBarrier = true
+                    u.copy(hasBarrier = true)
+                } else u
+            })
+            if (gaveBarrier) {
+                logs.add("Lính Mới Tốt Bụng của địch trao Lá Chắn cho quân Đã Trang Bị!")
+            }
+        }
+        "card_tam_phap_ky_di" -> {
+            val allyIds = s.enemyBoard
+                .filter { it.instanceId != enemyUnit.instanceId && it.template.type != CardType.LANDMARK }
+                .map { it.instanceId }
+            allyIds.forEach { allyId ->
+                s = applySpirit(s, allyId, isEnemy = true, stacks = 1, logs = logs)
             }
         }
     }
@@ -1251,6 +1368,7 @@ internal fun queueSkillToStack(
         lastStackCaster = if (sourceIsPlayer) PriorityHolder.PLAYER else PriorityHolder.ENEMY,
         consecutivePasses = 0,
         priorityHolder = nextPriority,
+        playerSpellsAndSkillsThisRound = if (sourceIsPlayer) s.playerSpellsAndSkillsThisRound + 1 else s.playerSpellsAndSkillsThisRound,
         combatLog = logs.takeLast(16)
     )
 }
@@ -1310,14 +1428,18 @@ internal fun detachEquipmentFromUnit(unit: UnitOnBoard): Pair<UnitOnBoard, CardT
         if (unit.isSilenced) add(Keyword.SILENCE)
     }
     val strippedKeywords = (unit.keywords - gear.keywords) + (unit.keywords.intersect(retainKeywords))
-    val cleanMaxHp = maxOf(1, unit.maxHealth - gear.baseHealth)
+    val forgeBonus = unit.equippedGearForgeBonus
+    val cleanMaxHp = maxOf(1, unit.maxHealth - (gear.baseHealth + forgeBonus))
     val detached = unit.copy(
-        power = maxOf(0, unit.power - gear.basePower),
+        power = maxOf(0, unit.power - (gear.basePower + forgeBonus)),
         maxHealth = cleanMaxHp,
         health = minOf(cleanMaxHp, maxOf(1, unit.health)),
         keywords = strippedKeywords,
+        impactStacks = maxOf(0, unit.impactStacks - gear.impactStacks),
         equippedGear = null,
-        equippedGearName = null
+        equippedGearName = null,
+        equippedGearForgeBonus = 0,
+        isAttachBond = false
     )
     return detached to gear
 }
@@ -1425,4 +1547,275 @@ internal fun resolveHandShuffleChoice(
     s = ChampionLevelUpEngine.checkChampionLevelUps(s, logs)
     s = RoundEngine.syncChampionSpellsInHand(s)
     return CombatResolutionEngine.checkGameOver(CombatEngine.advanceRngStep(s.copy(combatLog = logs.takeLast(16)), rng))
+}
+
+internal fun equipGearTemplateOnUnit(
+    state: CombatState,
+    unitId: String,
+    gearTemplate: CardTemplate,
+    isPlayer: Boolean,
+    isAttachBond: Boolean = false,
+    extraStatBonus: Int = 0,
+    logs: MutableList<String>
+): CombatState {
+    var s = state
+    val board = if (isPlayer) s.playerBoard else s.enemyBoard
+    val host = board.find { it.instanceId == unitId && it.template.type != CardType.LANDMARK } ?: return s
+    val (_, previousGear) = detachEquipmentFromUnit(host)
+    if (previousGear != null) {
+        s = returnEquipmentToHand(s, previousGear, toPlayer = isPlayer, logs = logs)
+    }
+    val curBoard = if (isPlayer) s.playerBoard else s.enemyBoard
+    val updatedBoard = curBoard.map { u ->
+        if (u.instanceId == unitId) {
+            val (baseUnit, _) = detachEquipmentFromUnit(u)
+            val powGain = gearTemplate.basePower + extraStatBonus
+            val hpGain = gearTemplate.baseHealth + extraStatBonus
+            val raw = baseUnit.copy(
+                power = maxOf(0, baseUnit.power + powGain),
+                health = maxOf(1, baseUnit.health + hpGain),
+                maxHealth = maxOf(1, baseUnit.maxHealth + hpGain),
+                keywords = baseUnit.keywords + gearTemplate.keywords,
+                impactStacks = baseUnit.impactStacks + gearTemplate.impactStacks,
+                hasBarrier = baseUnit.hasBarrier || gearTemplate.keywords.contains(Keyword.BARRIER),
+                hasSpellShield = baseUnit.hasSpellShield || gearTemplate.keywords.contains(Keyword.SPELLSHIELD),
+                hasDeathless = baseUnit.hasDeathless || gearTemplate.keywords.contains(Keyword.DEATHLESS),
+                equippedGear = gearTemplate,
+                equippedGearName = gearTemplate.name,
+                equippedGearForgeBonus = 0,
+                isAttachBond = isAttachBond
+            )
+            if (isPlayer) RoundEngine.applyPluckyPoroEmpowerment(raw) else raw
+        } else u
+    }
+    s = if (isPlayer) s.copy(playerBoard = updatedBoard) else s.copy(enemyBoard = updatedBoard)
+    if (isPlayer) {
+        s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+    }
+    return s
+}
+
+internal fun forgeUnit(
+    state: CombatState,
+    unitId: String,
+    isPlayer: Boolean,
+    logs: MutableList<String>
+): CombatState {
+    val board = if (isPlayer) state.playerBoard else state.enemyBoard
+    val target = board.find { it.instanceId == unitId && it.template.type != CardType.LANDMARK } ?: return state
+    return if (target.equippedGear != null) {
+        val updatedBoard = board.map { u ->
+            if (u.instanceId == unitId) {
+                val raw = u.copy(
+                    power = u.power + 1,
+                    health = u.health + 1,
+                    maxHealth = u.maxHealth + 1,
+                    equippedGearForgeBonus = u.equippedGearForgeBonus + 1
+                )
+                if (isPlayer) RoundEngine.applyPluckyPoroEmpowerment(raw) else raw
+            } else u
+        }
+        logs.add("Tôi Luyện: ${target.template.name} (cùng ${target.equippedGear.name}) nhận +1|+1!")
+        if (isPlayer) state.copy(playerBoard = updatedBoard) else state.copy(enemyBoard = updatedBoard)
+    } else {
+        val instrument = CardCatalog.getCard("card_forged_instrument")
+        val next = equipGearTemplateOnUnit(
+            state = state,
+            unitId = unitId,
+            gearTemplate = instrument,
+            isPlayer = isPlayer,
+            isAttachBond = false,
+            logs = logs
+        )
+        logs.add("Tôi Luyện: Trang bị ${instrument.name} (+1|+1) cho ${target.template.name}!")
+        next
+    }
+}
+
+internal fun improviseUnit(
+    state: CombatState,
+    unitId: String,
+    isPlayer: Boolean,
+    logs: MutableList<String>,
+    rng: Random = Random.Default
+): CombatState {
+    val board = if (isPlayer) state.playerBoard else state.enemyBoard
+    val target = board.find { it.instanceId == unitId && it.template.type != CardType.LANDMARK } ?: return state
+    val activeRng = CombatEngine.resolveRng(state, rng)
+    val weaponId = CardCatalog.improvisedWeaponIds.random(activeRng)
+    val weapon = CardCatalog.getCard(weaponId)
+    val next = equipGearTemplateOnUnit(
+        state = state,
+        unitId = unitId,
+        gearTemplate = weapon,
+        isPlayer = isPlayer,
+        isAttachBond = false,
+        logs = logs
+    )
+    logs.add("Tự Chế: Trang bị ${weapon.name} cho ${target.template.name}!")
+    return CombatEngine.advanceRngStep(next, rng)
+}
+
+internal fun triggerReforge(
+    state: CombatState,
+    isPlayer: Boolean,
+    logs: MutableList<String>,
+    rng: Random = Random.Default
+): CombatState {
+    val activeRng = CombatEngine.resolveRng(state, rng)
+    val currentFrags = if (isPlayer) state.playerReforgeFragments else state.enemyReforgeFragments
+    val missing = listOf(1, 2, 3).filter { it !in currentFrags }.ifEmpty { listOf(1, 2, 3) }
+    val pickedId = missing.random(activeRng)
+    val nextFrags = currentFrags + pickedId
+    var s = state
+
+    if (nextFrags.size >= 3) {
+        val bladeTmpl = CardCatalog.getCard("card_blade_of_the_exile")
+        s = if (isPlayer) {
+            val nextHand = if (s.playerHand.size < 10) {
+                s.playerHand + RoundEngine.createHandInstance(bladeTmpl, isCreated = true)
+            } else s.playerHand
+            s.copy(playerReforgeFragments = emptySet(), playerHand = nextHand)
+        } else {
+            val nextHand = if (s.enemyHand.size < 10) s.enemyHand + bladeTmpl else s.enemyHand
+            s.copy(enemyReforgeFragments = emptySet(), enemyHand = nextHand)
+        }
+        logs.add("Rèn Lại hoàn tất 3 mảnh — Tạo ${bladeTmpl.name} trên tay!")
+    } else {
+        val fragCardId = CardCatalog.reforgeFragmentIds.getValue(pickedId)
+        val fragTmpl = CardCatalog.getCard(fragCardId)
+        s = if (isPlayer) {
+            val nextHand = if (s.playerHand.size < 10) {
+                s.playerHand + RoundEngine.createHandInstance(fragTmpl, isCreated = true)
+            } else s.playerHand
+            s.copy(playerReforgeFragments = nextFrags, playerHand = nextHand)
+        } else {
+            val nextHand = if (s.enemyHand.size < 10) s.enemyHand + fragTmpl else s.enemyHand
+            s.copy(enemyReforgeFragments = nextFrags, enemyHand = nextHand)
+        }
+        logs.add("Rèn Lại: Nhận ${fragTmpl.name} (${nextFrags.size}/3 mảnh)!")
+    }
+    return CombatEngine.advanceRngStep(s, rng)
+}
+
+internal fun attachCardToUnit(
+    state: CombatState,
+    attachTemplate: CardTemplate,
+    hostId: String,
+    hostIsPlayer: Boolean,
+    logs: MutableList<String>
+): CombatState {
+    var s = triggerFatedOnTarget(state, hostId, sourceIsPlayer = hostIsPlayer, logs = logs)
+    s = equipGearTemplateOnUnit(
+        state = s,
+        unitId = hostId,
+        gearTemplate = attachTemplate,
+        isPlayer = hostIsPlayer,
+        isAttachBond = true,
+        logs = logs
+    )
+    val hostName = (if (hostIsPlayer) s.playerBoard else s.enemyBoard).find { it.instanceId == hostId }?.template?.name ?: ""
+    if (hostName.isNotEmpty()) {
+        logs.add("Quấn Quýt: Gắn ${attachTemplate.name} lên $hostName!")
+    }
+    return s
+}
+
+internal fun summonAmbushUnit(
+    state: CombatState,
+    card: HandCardInstance,
+    isPlayer: Boolean,
+    logs: MutableList<String>,
+    rng: Random = Random.Default
+): Pair<CombatState, String?> {
+    val board = if (isPlayer) state.playerBoard else state.enemyBoard
+    if (board.size >= 6) return state to null
+    val bushTemplate = card.template.copy(
+        name = "Bụi Cỏ (Tập Kích)",
+        basePower = 2,
+        baseHealth = 2,
+        keywords = emptySet(),
+        impactStacks = 0,
+        spiritStacks = 0,
+        description = "Đơn vị Tập Kích đang ẩn mình (2|2)."
+    )
+    val unitId = if (isPlayer) "u_${CombatEngine.generateId()}" else "eu_${CombatEngine.generateId()}"
+    val hiddenUnit = UnitOnBoard(
+        instanceId = unitId,
+        template = bushTemplate,
+        ownerIsPlayer = isPlayer,
+        power = 2,
+        health = 2,
+        maxHealth = 2,
+        keywords = emptySet(),
+        attachedItems = card.attachedItems,
+        isHiddenAmbush = true,
+        ambushOriginalTemplate = card.template
+    )
+    val next = if (isPlayer) {
+        state.copy(playerBoard = state.playerBoard + hiddenUnit)
+    } else {
+        state.copy(enemyBoard = state.enemyBoard + hiddenUnit)
+    }
+    logs.add("Tập Kích: Triệu hồi đơn vị ẩn mình (2|2)!")
+    return CombatEngine.advanceRngStep(next, rng) to unitId
+}
+
+internal fun revealAmbushUnit(
+    state: CombatState,
+    unitId: String,
+    isPlayer: Boolean,
+    logs: MutableList<String>
+): CombatState {
+    val board = if (isPlayer) state.playerBoard else state.enemyBoard
+    val target = board.find { it.instanceId == unitId } ?: return state
+    val orig = target.ambushOriginalTemplate ?: return state
+    if (!target.isHiddenAmbush) return state
+
+    val itemKws = target.attachedItems.flatMap { it.allGrantedKeywords }.toSet()
+    val itemPow = target.attachedItems.sumOf { it.bonusPower + it.spiritStacks }
+    val itemHp = target.attachedItems.sumOf { it.bonusHealth + it.spiritStacks }
+    val dmgTaken = maxOf(0, target.maxHealth - target.health)
+    val newMaxHp = maxOf(1, target.maxHealth + (orig.baseHealth - 2) + itemHp)
+    val newHp = maxOf(1, newMaxHp - dmgTaken)
+    val revealedKws = target.keywords + orig.keywords + itemKws
+    val lurkBonus = if (isPlayer && revealedKws.contains(Keyword.LURK)) state.playerLurkBonus else if (!isPlayer && revealedKws.contains(Keyword.LURK)) state.enemyLurkBonus else 0
+    val revealed = target.copy(
+        template = orig,
+        power = maxOf(0, target.power + (orig.basePower - 2) + itemPow + lurkBonus),
+        health = newHp,
+        maxHealth = newMaxHp,
+        keywords = revealedKws,
+        impactStacks = target.impactStacks + orig.impactStacks + target.attachedItems.sumOf { it.impactStacks },
+        spiritStacks = target.spiritStacks + orig.spiritStacks + target.attachedItems.sumOf { it.spiritStacks },
+        hasBarrier = target.hasBarrier || revealedKws.contains(Keyword.BARRIER),
+        hasSpellShield = target.hasSpellShield || revealedKws.contains(Keyword.SPELLSHIELD),
+        hasDeathless = target.hasDeathless || revealedKws.contains(Keyword.DEATHLESS),
+        isHiddenAmbush = false,
+        ambushOriginalTemplate = null
+    )
+    val updatedBoard = board.map { if (it.instanceId == unitId) revealed else it }
+    var s = if (isPlayer) state.copy(playerBoard = updatedBoard) else state.copy(enemyBoard = updatedBoard)
+    if (isPlayer) {
+        s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+        s = RoundEngine.refreshPluckyPoroEmpowerment(s)
+    }
+    logs.add("Lật Mở Tập Kích: ${orig.name} (${revealed.power}|${revealed.health}) xuất hiện!")
+    return s
+}
+
+internal fun applyDisguise(
+    state: CombatState,
+    unitId: String,
+    disguiseTemplate: CardTemplate,
+    isPlayer: Boolean,
+    logs: MutableList<String>
+): CombatState {
+    val board = if (isPlayer) state.playerBoard else state.enemyBoard
+    val target = board.find { it.instanceId == unitId } ?: return state
+    val updatedBoard = board.map {
+        if (it.instanceId == unitId) it.copy(disguisedAs = disguiseTemplate) else it
+    }
+    logs.add("Ngụy Trang: ${target.template.name} cải trang thành ${disguiseTemplate.name}!")
+    return if (isPlayer) state.copy(playerBoard = updatedBoard) else state.copy(enemyBoard = updatedBoard)
 }

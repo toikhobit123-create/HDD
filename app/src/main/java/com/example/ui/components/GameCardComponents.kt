@@ -672,7 +672,13 @@ private val FULL_FRAME_CARD_IDS = setOf(
     "card_lux_laurent_protege",
     "card_succession",
     "card_mageseeker_investigator",
-    "card_remembrance"
+    "card_remembrance",
+    "card_linh_moi_tot_bung",
+    "card_rong_dat",
+    "card_rong_thinh_no",
+    "card_sung_khung_dong_hanh",
+    "card_tam_phap_ky_di",
+    "card_tham_minh_ho_ve"
 )
 
 fun isFullFrameCardArt(cardId: String): Boolean = cardId in FULL_FRAME_CARD_IDS
@@ -691,6 +697,12 @@ fun cardPortraitRes(cardId: String): Int? = when (cardId) {
     "card_succession" -> R.drawable.img_lux_01de047
     "card_mageseeker_investigator" -> R.drawable.img_lux_01de024
     "card_remembrance" -> R.drawable.img_lux_01de033
+    "card_linh_moi_tot_bung" -> R.drawable.img_demacia_linh_moi_tot_bung
+    "card_rong_dat" -> R.drawable.img_demacia_rong_dat
+    "card_rong_thinh_no" -> R.drawable.img_demacia_rong_thinh_no
+    "card_sung_khung_dong_hanh" -> R.drawable.img_demacia_sung_khung_dong_hanh
+    "card_tam_phap_ky_di" -> R.drawable.img_demacia_tam_phap_ky_di
+    "card_tham_minh_ho_ve" -> R.drawable.img_demacia_tham_minh_ho_ve
     "card_for_demacia" -> R.drawable.img_tiana_crownguard
     "card_dauntless_vanguard" -> R.drawable.img_vanguard_defender
     "card_yasuo", "card_steel_tempest" -> R.drawable.img_champ_yasuo

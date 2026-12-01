@@ -1168,7 +1168,7 @@ fun CombatScreen(
                     (activeChallengerUnit.keywords.contains(Keyword.CHALLENGER) ||
                         unit.keywords.contains(Keyword.VULNERABLE) ||
                         unit.keywords.contains(Keyword.AGITATED))
-                if (unit.template.type != CardType.LANDMARK && !unit.isStunned && !unit.isShackled && canPullTarget) {
+                if (unit.canBeChallenged && canPullTarget) {
                     onChallengeEnemyUnit(activeChallengerId, unit.instanceId)
                 } else {
                     dragWarningText = "Không thể Thách Đấu mục tiêu này"
@@ -1229,13 +1229,10 @@ fun CombatScreen(
                         if (combat.playerHasAttackToken && combat.playerInitiatedCombat && combat.spellStack.isEmpty()) {
                             val isAttacking = combat.attackingUnitIds.contains(unit.instanceId)
                             val hasVulnerableTarget = combat.enemyBoard.any {
-                                (it.keywords.contains(Keyword.VULNERABLE) || it.keywords.contains(Keyword.AGITATED)) &&
-                                    it.template.type != CardType.LANDMARK &&
-                                    !it.isStunned &&
-                                    !it.isShackled
+                                (it.keywords.contains(Keyword.VULNERABLE) || it.keywords.contains(Keyword.AGITATED)) && it.canBeChallenged
                             }
                             val canChallenge = (unit.keywords.contains(Keyword.CHALLENGER) &&
-                                combat.enemyBoard.any { it.template.type != CardType.LANDMARK && !it.isStunned && !it.isShackled }) ||
+                                combat.enemyBoard.any { it.canBeChallenged }) ||
                                 hasVulnerableTarget
                             when {
                                 isAttacking && combat.challengedPairings.containsKey(unit.instanceId) ->

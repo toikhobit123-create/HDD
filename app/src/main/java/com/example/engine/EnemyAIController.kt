@@ -561,9 +561,7 @@ object EnemyAIController {
 
             // Nếu có Thách Đấu, AI có quyền tự chọn mục tiêu kéo lợi nhất (có xét Thời Khắc Đối Đầu)
             if (!atk.isSilenced && atk.keywords.contains(Keyword.CHALLENGER)) {
-                val challengeTargets = state.playerBoard.filter {
-                    it.template.type != CardType.LANDMARK && !it.isStunned && !it.isShackled
-                }
+                val challengeTargets = state.playerBoard.filter { it.canBeChallenged }
                 val simAtk = if (CombatEngine.canonicalEnemyPowerKey(state.encounterNode.enemyPowerTitle) == "FIORA_SHOWDOWN") {
                     atk.copy(
                         power = atk.power + 2,
@@ -649,6 +647,16 @@ object EnemyAIController {
             logs.add("Ẩn Nấp của địch kích hoạt! Quân Ẩn Nấp nhận +1|+0.")
         }
 
+        val chosenSet = chosenIds.toSet()
+        if (s.enemyBoard.any { it.instanceId in chosenSet && it.disguisedAs != null }) {
+            s = s.copy(enemyBoard = s.enemyBoard.map {
+                if (it.instanceId in chosenSet && it.disguisedAs != null) it.copy(disguisedAs = null) else it
+            })
+        }
+
+        // 2. Hallowed leftmost attacker buff
+        s = CombatResolutionEngine.applyHallowedAttackBuff(s, chosenIds, playerIsAttacking = false, logs = logs)
+
         // 3. Support left-to-right
         s = CombatEngine.applyAttackSupportBuffs(s, chosenIds, playerIsAttacking = false, logs = logs)
 
@@ -662,7 +670,7 @@ object EnemyAIController {
         // 4. Phân bổ mục tiêu Thách Đấu (Challenger) & Dễ Bị Tổn Thương (Vulnerable) theo ThreatScore & Overwhelm
         val aiChallenges = mutableMapOf<String, String>()
         val availablePlayerTargets = s.playerBoard
-            .filter { it.template.type != CardType.LANDMARK && !it.isStunned && !it.isShackled }
+            .filter { it.canBeChallenged }
             .toMutableList()
 
         val isFioraShowdown = CombatEngine.canonicalEnemyPowerKey(s.encounterNode.enemyPowerTitle) == "FIORA_SHOWDOWN"

@@ -62,12 +62,20 @@ internal fun applyKillBonuses(
         } else {
             var nextUnit = u
             if (nextUnit.keywords.contains(Keyword.FURY)) {
-                logs.add("${nextUnit.template.name} kích hoạt Cuồng Nộ (+1|+1)!")
-                nextUnit = nextUnit.copy(
-                    power = nextUnit.power + 1,
-                    health = nextUnit.health + 1,
-                    maxHealth = nextUnit.maxHealth + 1
-                )
+                if (nextUnit.template.id == "card_rong_dat") {
+                    logs.add("${nextUnit.template.name} kích hoạt Cuồng Nộ (+0|+2)!")
+                    nextUnit = nextUnit.copy(
+                        health = nextUnit.health + 2,
+                        maxHealth = nextUnit.maxHealth + 2
+                    )
+                } else {
+                    logs.add("${nextUnit.template.name} kích hoạt Cuồng Nộ (+1|+1)!")
+                    nextUnit = nextUnit.copy(
+                        power = nextUnit.power + 1,
+                        health = nextUnit.health + 1,
+                        maxHealth = nextUnit.maxHealth + 1
+                    )
+                }
             }
             if (nextUnit.template.id == "card_fiora") {
                 val nextKills = nextUnit.killCount + 1
@@ -172,7 +180,9 @@ internal fun damageUnitWithResult(
 
     if (target.hasBarrier) {
         val updated = board.map {
-            if (it.instanceId == unitId) it.copy(hasBarrier = false) else it
+            if (it.instanceId == unitId) {
+                it.copy(hasBarrier = false)
+            } else it
         }
         logs.add("Lá Chắn của ${target.template.name} đã đỡ sát thương!")
         val next = if (isEnemy) state.copy(enemyBoard = updated) else state.copy(playerBoard = updated)
@@ -240,7 +250,13 @@ internal fun damageUnitWithResult(
 
         val updated = board.map {
             if (it.instanceId == unitId) {
-                it.copy(health = finalHp, maxHealth = updatedMaxHp, power = newPow, keywords = extraGrantedKws)
+                it.copy(
+                    health = finalHp,
+                    maxHealth = updatedMaxHp,
+                    power = newPow,
+                    keywords = extraGrantedKws,
+                    disguisedAs = if (actualDmg > 0) null else it.disguisedAs
+                )
             } else it
         }
         var s = if (isEnemy) state.copy(enemyBoard = updated) else state.copy(playerBoard = updated)

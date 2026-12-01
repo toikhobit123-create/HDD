@@ -2,8 +2,10 @@ package com.example.engine
 
 import com.example.model.CardCatalog
 import com.example.model.CardType
+import com.example.model.HandCardInstance
 import com.example.model.Keyword
 import com.example.model.UnitOnBoard
+import com.example.model.effectiveStats
 import kotlin.random.Random
 
 internal fun cleanCombatUnitReferences(
@@ -66,7 +68,8 @@ internal fun removeUnit(
     unitId: String,
     isEnemy: Boolean,
     logs: MutableList<String>,
-    rng: Random = Random.Default
+    rng: Random = Random.Default,
+    countsAsSlay: Boolean = true
 ): CombatState {
     var s = state
     val activeRng = CombatEngine.resolveRng(s, rng)
@@ -96,15 +99,26 @@ internal fun removeUnit(
     // Deathless revival: counts as death & revive (new instanceId, Hallowed/Last Breath/Graveyard triggered, Stunned, 1 HP)
     if (target.hasDeathless) {
         val withoutOld = board.filterNot { it.instanceId == unitId }
+        val hallowedDelta = if (!target.isSilenced && target.keywords.contains(Keyword.HALLOWED)) 1 else 0
         s = if (isEnemy) {
             s.copy(
                 enemyBoard = withoutOld,
-                enemyGraveyard = s.enemyGraveyard + target.template
+                enemyGraveyard = s.enemyGraveyard + target.template,
+                enemyHallowedDeadCount = s.enemyHallowedDeadCount + hallowedDelta,
+                playerSlainCount = s.playerSlainCount + if (countsAsSlay) 1 else 0,
+                playerBoard = if (countsAsSlay) {
+                    s.playerBoard.map { u ->
+                        if (u.template.id == "card_nasus" && !u.isSilenced) {
+                            u.copy(power = u.power + 1, health = u.health + 1, maxHealth = u.maxHealth + 1)
+                        } else u
+                    }
+                } else s.playerBoard
             )
         } else {
             s.copy(
                 playerBoard = withoutOld,
-                playerGraveyard = s.playerGraveyard + target.template
+                playerGraveyard = s.playerGraveyard + target.template,
+                playerHallowedDeadCount = s.playerHallowedDeadCount + hallowedDelta
             )
         }
         if (target.equippedGear != null) {
@@ -183,21 +197,26 @@ internal fun removeUnit(
     }
 
     val updated = board.filterNot { it.instanceId == unitId }
+    val hallowedDelta = if (!target.isSilenced && target.keywords.contains(Keyword.HALLOWED)) 1 else 0
     s = if (isEnemy) {
         s.copy(
             enemyBoard = updated,
             enemyGraveyard = s.enemyGraveyard + target.template,
-            playerSlainCount = s.playerSlainCount + 1,
-            playerBoard = s.playerBoard.map { u ->
-                if (u.template.id == "card_nasus" && !u.isSilenced) {
-                    u.copy(power = u.power + 1, health = u.health + 1, maxHealth = u.maxHealth + 1)
-                } else u
-            }
+            enemyHallowedDeadCount = s.enemyHallowedDeadCount + hallowedDelta,
+            playerSlainCount = s.playerSlainCount + if (countsAsSlay) 1 else 0,
+            playerBoard = if (countsAsSlay) {
+                s.playerBoard.map { u ->
+                    if (u.template.id == "card_nasus" && !u.isSilenced) {
+                        u.copy(power = u.power + 1, health = u.health + 1, maxHealth = u.maxHealth + 1)
+                    } else u
+                }
+            } else s.playerBoard
         )
     } else {
         s.copy(
             playerBoard = updated,
-            playerGraveyard = s.playerGraveyard + target.template
+            playerGraveyard = s.playerGraveyard + target.template,
+            playerHallowedDeadCount = s.playerHallowedDeadCount + hallowedDelta
         )
     }
     if (target.equippedGear != null) {
@@ -300,16 +319,35 @@ internal fun recallUnit(
         return if (isEnemy) s.copy(enemyBoard = updated) else s.copy(playerBoard = updated)
     }
 
+    val origTemplate = target.ambushOriginalTemplate ?: target.template
     val updated = (if (isEnemy) s.enemyBoard else s.playerBoard).filterNot { it.instanceId == unitId }
     s = if (isEnemy) {
-        val nextHand = if (s.enemyHand.size < 10) s.enemyHand + target.template else s.enemyHand
+        val nextHand = if (s.enemyHand.size < 10) s.enemyHand + origTemplate else s.enemyHand
         s.copy(
             enemyBoard = updated,
             enemyHand = nextHand
         )
     } else {
-        val recalledCard = RoundEngine.createHandInstance(target.template, isFleeting = false, isCreated = false)
+        val items = target.attachedItems
+        val effStats = origTemplate.effectiveStats(items)
+        val itemKws = items.flatMap { it.allGrantedKeywords }.toSet()
+        val hasLurk = origTemplate.keywords.contains(Keyword.LURK) || itemKws.contains(Keyword.LURK)
+        val lurkPow = if (hasLurk) s.playerLurkBonus else 0
+        val recalledCard = HandCardInstance(
+            instanceId = "hc_${CombatEngine.generateId()}",
+            template = origTemplate,
+            attachedItems = items,
+            effectiveCost = effStats.effectiveCost,
+            bonusPower = effStats.bonusPower + lurkPow,
+            bonusHealth = effStats.bonusHealth,
+            extraKeywords = itemKws,
+            isFleeting = origTemplate.keywords.contains(Keyword.FLEETING),
+            isCreated = false
+        )
         val nextHand = if (s.playerHand.size < 10) s.playerHand + recalledCard else s.playerHand
+        if (s.playerHand.size >= 10) {
+            logs.add("Đầy tay! ${origTemplate.name} bị Hủy Diệt khi Triệu Hồi về tay.")
+        }
         s.copy(
             playerBoard = updated,
             playerHand = nextHand
@@ -319,7 +357,7 @@ internal fun recallUnit(
         s = returnEquipmentToHand(s, target.equippedGear, toPlayer = !isEnemy, logs = logs)
     }
     s = releaseCapturedUnits(s, target, logs)
-    logs.add("${target.template.name} bị Triệu Hồi về tay.")
+    logs.add("${origTemplate.name} bị Triệu Hồi về tay.")
     s = RoundEngine.syncChampionSpellsInHand(s)
     return cleanCombatUnitReferences(s, unitId)
 }
@@ -496,10 +534,12 @@ internal fun silenceUnit(
         return if (isEnemy) s.copy(enemyBoard = updated) else s.copy(playerBoard = updated)
     }
 
-    val basePow = target.template.basePower
-    val baseMaxHp = target.template.baseHealth
+    val origTemplate = target.ambushOriginalTemplate ?: target.template
+    val basePow = origTemplate.basePower
+    val baseMaxHp = origTemplate.baseHealth
     val keptHp = maxOf(1, minOf(target.health, baseMaxHp))
     val silenced = target.copy(
+        template = origTemplate,
         power = basePow,
         health = keptHp,
         maxHealth = baseMaxHp,
@@ -523,6 +563,11 @@ internal fun silenceUnit(
         supportKeyword = null,
         equippedGear = null,
         equippedGearName = null,
+        equippedGearForgeBonus = 0,
+        isAttachBond = false,
+        isHiddenAmbush = false,
+        disguisedAs = null,
+        ambushOriginalTemplate = null,
         capturedUnits = emptyList(),
         killCount = 0
     )

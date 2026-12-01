@@ -5,6 +5,7 @@ import com.example.model.CardEffectType
 import com.example.model.CardTemplate
 import com.example.model.CardType
 import com.example.model.HandCardInstance
+import com.example.model.ItemTemplate
 import com.example.model.Keyword
 import com.example.model.SpellSpeed
 import com.example.model.UnitOnBoard
@@ -99,6 +100,9 @@ internal object SpellResolver {
             playerSpellMana = newSpellMana,
             playerHand = state.playerHand.filterNot { it.instanceId == handCardId },
             playerCardsPlayedThisRound = state.playerCardsPlayedThisRound + 1,
+            playerSpellsAndSkillsThisRound = state.playerSpellsAndSkillsThisRound + if (card.template.type == CardType.SPELL) 1 else 0,
+            playedCardIdsThisGame = state.playedCardIdsThisGame + card.template.id,
+            playedRegionsThisGame = state.playedRegionsThisGame + card.template.region,
             playerFastSpellUsedInCombat = state.playerFastSpellUsedInCombat || usedFastInCombat,
             combatLog = logs
         )
@@ -143,6 +147,13 @@ internal object SpellResolver {
             card.template.id == "card_shadow_assassin"
         ) {
             s = RoundEngine.drawPlayerCard(s, activeRng)
+        }
+
+        val emptyManaGemCount = card.attachedItems.count { it.onPlayGainEmptyManaGem }
+        if (emptyManaGemCount > 0) {
+            repeat(emptyManaGemCount) {
+                s = RoundEngine.gainPlayerManaGem(s, empty = true, logs = logs, sourceLabel = "Ngọc Mana")
+            }
         }
 
         if (s.mutators.any { it.id == "mut_glorious_assembly" } && isSpellLike) {
@@ -502,11 +513,14 @@ internal object SpellResolver {
                                 health = baseUnit.health + card.template.baseHealth + extraGearBuff,
                                 maxHealth = baseUnit.maxHealth + card.template.baseHealth + extraGearBuff,
                                 keywords = baseUnit.keywords + card.template.keywords,
+                                impactStacks = baseUnit.impactStacks + card.template.impactStacks,
                                 hasBarrier = baseUnit.hasBarrier || card.template.keywords.contains(Keyword.BARRIER),
                                 hasSpellShield = baseUnit.hasSpellShield || card.template.keywords.contains(Keyword.SPELLSHIELD),
                                 hasDeathless = baseUnit.hasDeathless || card.template.keywords.contains(Keyword.DEATHLESS),
                                 equippedGear = card.template,
-                                equippedGearName = card.template.name
+                                equippedGearName = card.template.name,
+                                equippedGearForgeBonus = 0,
+                                isAttachBond = false
                             )
                         } else unit
                     })
@@ -651,6 +665,13 @@ internal object SpellResolver {
                                 rng = activeRng
                             )
                         }
+                        s = applySpellResolutionItems(
+                            state = s,
+                            sourceIsPlayer = true,
+                            attachedItems = card.attachedItems,
+                            logs = logs,
+                            rng = activeRng
+                        )
                     }
                     if (s.phase == CombatPhase.COMBAT_DECLARE_BLOCK_PHASE && nextPhase != CombatPhase.COMBAT_DECLARE_BLOCK_PHASE) {
                         nextPhase = s.phase
@@ -680,7 +701,8 @@ internal object SpellResolver {
                                 sourceIsPlayer = true,
                                 card = stackCard,
                                 targetUnitId = targetUnitId,
-                                damageBonus = 0
+                                damageBonus = 0,
+                                attachedItems = card.attachedItems
                             )
                         )
                         if (shareTargetId != null) {
@@ -878,6 +900,13 @@ internal object SpellResolver {
                 targetUnitId = entry.targetUnitId,
                 rng = activeRng
             )
+            s = applySpellResolutionItems(
+                state = s,
+                sourceIsPlayer = entry.sourceIsPlayer,
+                attachedItems = entry.attachedItems,
+                logs = logs,
+                rng = activeRng
+            )
         }
         val returnPhase = if (s.phase == CombatPhase.SPELL_STACK_PHASE) {
             CombatPhase.MAIN_ACTION_PHASE
@@ -923,6 +952,22 @@ internal object SpellResolver {
         rng: Random = Random.Default
     ): CombatState =
         com.example.engine.resolveSingleSpellEffect(state, card, sourceIsPlayer, bonusDmg, logs, targetUnitId, rng)
+
+    private fun applySpellResolutionItems(
+        state: CombatState,
+        sourceIsPlayer: Boolean,
+        attachedItems: List<ItemTemplate>,
+        logs: MutableList<String>,
+        rng: Random
+    ): CombatState {
+        if (!sourceIsPlayer || attachedItems.isEmpty()) return state
+        var s = state
+        val hextechCount = attachedItems.count { it.onPlayGrantStrongestAllyRandomCommonItem }
+        repeat(hextechCount) {
+            s = grantRandomCommonItemToStrongestAlly(s, logs, rng)
+        }
+        return s
+    }
 
     fun queueSkillToStack(
         state: CombatState,

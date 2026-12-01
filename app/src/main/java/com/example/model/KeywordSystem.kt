@@ -123,7 +123,8 @@ enum class Keyword(
     val category: KeywordCategory,
     val isSharablePositive: Boolean,
     val isStackable: Boolean,
-    val defaultDescription: String
+    val defaultDescription: String,
+    val canRandomGen: Boolean = (category == KeywordCategory.COMBAT_POSITIVE)
 ) {
     // 8.1 Từ khóa giao tranh & hiệu ứng có lợi
     OVERWHELM(
@@ -139,7 +140,8 @@ enum class Keyword(
     DOUBLE_ATTACK(
         "DoubleStrike",
         "Tấn Công Kép", KeywordCategory.COMBAT_POSITIVE, true, false,
-        "Khi tấn công, ra đòn cả trước LẪN cùng lúc với kẻ chặn đòn."
+        "Khi tấn công, ra đòn cả trước LẪN cùng lúc với kẻ chặn đòn.",
+        canRandomGen = false
     ),
     ELUSIVE(
         "Elusive",
@@ -204,17 +206,20 @@ enum class Keyword(
     SCOUT(
         "Scout",
         "Trinh Sát", KeywordCategory.COMBAT_POSITIVE, true, false,
-        "Lần đầu tiên chỉ có các đơn vị Trinh Sát tấn công trong mỗi vòng đấu, làm mới biểu tượng tấn công của bạn."
+        "Lần đầu tiên chỉ có các đơn vị Trinh Sát tấn công trong mỗi vòng đấu, làm mới biểu tượng tấn công của bạn.",
+        canRandomGen = false
     ),
     LURK(
         "Lurker",
         "Rình Rập", KeywordCategory.COMBAT_POSITIVE, true, false,
-        "Khi bạn tấn công trong lúc ta nằm trên đỉnh bộ bài của bạn, ta Rình Rập, ban cho các đồng minh Rình Rập ở mọi nơi +1|+0. Tối đa một lần mỗi vòng đấu."
+        "Khi bạn tấn công trong lúc ta nằm trên đỉnh bộ bài của bạn, ta Rình Rập, ban cho các đồng minh Rình Rập ở mọi nơi +1|+0. Tối đa một lần mỗi vòng đấu.",
+        canRandomGen = false
     ),
     EVOLVE(
         "Evolve",
         "Tiến Hóa", KeywordCategory.COMBAT_POSITIVE, true, false,
-        "Ta nhận +2|+2 một khi bạn đã có các đơn vị sở hữu từ 6+ từ khóa tích cực khác nhau trên bàn đấu trong trận này."
+        "Ta nhận +2|+2 một khi bạn đã có các đơn vị sở hữu từ 6+ từ khóa tích cực khác nhau trên bàn đấu trong trận này.",
+        canRandomGen = false
     ),
     AUGMENT(
         "Augment",
@@ -229,7 +234,14 @@ enum class Keyword(
     FORMIDABLE(
         "Formidable",
         "Kiên Định", KeywordCategory.COMBAT_POSITIVE, true, false,
-        "Ta ra đòn bằng Máu thay vì Sức Mạnh của mình."
+        "Ta ra đòn bằng Máu thay vì Sức Mạnh của mình.",
+        canRandomGen = false
+    ),
+    HALLOWED(
+        "Hallowed",
+        "Ước Nguyện", KeywordCategory.COMBAT_POSITIVE, true, false,
+        "Khi ta hy sinh trong trận, tăng sức mạnh Ước Nguyện +1. Khi tấn công, ban +X|+0 trong vòng cho đồng minh tấn công ngoài cùng bên trái.",
+        canRandomGen = false
     ),
     SPIRIT(
         "Spirit",
@@ -244,7 +256,8 @@ enum class Keyword(
     DEEP(
         "Deep",
         "Biển Sâu", KeywordCategory.COMBAT_POSITIVE, false, false,
-        "Khi bộ bài còn 15 lá trở xuống, nhận +3|+3."
+        "Khi bộ bài còn 15 lá trở xuống, nhận +3|+3.",
+        canRandomGen = false
     ),
 
     // 8.2 Từ khóa bất lợi & khống chế
@@ -341,7 +354,7 @@ enum class Keyword(
 
     companion object {
         val sharablePool: List<Keyword> by lazy {
-            entries.filter { it.isSharablePositive && it != EVOLVE }
+            entries.filter { it.isSharablePositive && it.canRandomGen && it != EVOLVE }
         }
 
         fun findByNameRef(nameRef: String): Keyword? =
@@ -380,7 +393,8 @@ enum class StateCondition(
     DAYBREAK("Daybreak", "Hừng Đông", "Nhận hiệu ứng cộng thêm nếu đây là lá bài ĐẦU TIÊN bạn sử dụng trong vòng đấu."),
     NIGHTFALL("Nightfall", "Màn Đêm", "Nhận hiệu ứng cộng thêm nếu đây KHÔNG phải lá bài đầu tiên bạn sử dụng trong vòng đấu."),
     ENLIGHTENED("Enlightened", "Khai Sáng", "Bạn đạt trạng thái Khai Sáng khi có đủ 10 viên ngọc năng lượng tối đa."),
-    DEEP("Deep", "Biển Sâu", "Kích hoạt khi bộ bài còn 15 lá trở xuống.");
+    DEEP("Deep", "Biển Sâu", "Kích hoạt khi bộ bài còn 15 lá trở xuống."),
+    NEW_CARD("New", "Mới", "Lá bài chưa từng được chơi trước đó trong trận đấu này.");
 
     val displayName: String
         get() = LocalizationRepository.termName(nameRef, defaultDisplayName)

@@ -27,6 +27,7 @@ fun keywordIconRes(keyword: Keyword): Int = when (keyword) {
     Keyword.FEARSOME -> R.drawable.ic_kw_fearsome
     Keyword.FORMIDABLE -> R.drawable.ic_kw_formidable
     Keyword.FURY -> R.drawable.ic_kw_fury
+    Keyword.HALLOWED -> R.drawable.ic_kw_hallowed
     Keyword.IMPACT -> R.drawable.ic_kw_impact
     Keyword.LIFESTEAL -> R.drawable.ic_kw_lifesteal
     Keyword.LURK -> R.drawable.ic_kw_lurk
@@ -80,6 +81,8 @@ fun resolveUnitDisplayKeywords(unit: UnitOnBoard): List<Keyword> = buildList {
     if (unit.isSilenced) add(Keyword.SILENCE)
     if (unit.isShackled) add(Keyword.SHACKLED)
     for (kw in unit.keywords) {
+        if (kw == Keyword.BARRIER && !unit.hasBarrier) continue
+        if (kw == Keyword.SPELLSHIELD && !unit.hasSpellShield) continue
         if (!contains(kw)) add(kw)
     }
 }

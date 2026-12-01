@@ -249,7 +249,7 @@ class GameViewModel(
         val adventure = AdventureCatalog.findAdventureOrNull(adventureId) ?: return
         val startNode = adventure.mapNodes.firstOrNull() ?: return
 
-        val initialDeck = applyLevelDeckItems(champion.baseDeck, loadout.championLevel)
+        val initialDeck = applyLevelDeckItems(champion.baseDeck, loadout.championLevel, champId)
 
         val run = RunState(
             runId = UUID.randomUUID().toString().take(8),
@@ -285,14 +285,12 @@ class GameViewModel(
         persistAndShowMap(run, startBanner)
     }
 
-    internal fun applyLevelDeckItems(baseDeck: List<DeckCardEntry>, championLevel: Int): List<DeckCardEntry> {
-        return baseDeck.mapIndexed { idx, entry ->
-            val bonusItems = mutableListOf<String>()
-            if (championLevel >= 10 && idx == 1) bonusItems.add("item_studded_leather")
-            if (championLevel >= 20 && idx == 6) bonusItems.add("item_charging_sigil")
-            entry.copy(attachedItemIds = entry.attachedItemIds + bonusItems)
-        }
-    }
+    internal fun applyLevelDeckItems(
+        baseDeck: List<DeckCardEntry>,
+        championLevel: Int,
+        championId: String = ""
+    ): List<DeckCardEntry> =
+        CardCatalog.applyLevelDeckItems(championId, baseDeck, championLevel)
 
     fun resumeSavedRun() {
         val saved = _uiState.value.savedRun ?: return

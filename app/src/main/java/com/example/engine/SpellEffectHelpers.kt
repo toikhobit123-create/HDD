@@ -5,6 +5,7 @@ import com.example.model.CardEffectType
 import com.example.model.CardTemplate
 import com.example.model.CardType
 import com.example.model.Keyword
+import com.example.model.KeywordCategory
 import com.example.model.Region
 import com.example.model.UnitOnBoard
 import kotlin.random.Random
@@ -1325,13 +1326,13 @@ internal fun resolveSingleSpellEffect(
             }
         }
         CardEffectType.REMEMBRANCE_SUMMON -> {
-            val demaciaPool = CardCatalog.cards.values.filter {
-                it.type == CardType.UNIT && !it.isChampion && it.region == Region.DEMACIA && it.cost == 5
-            }.ifEmpty {
-                CardCatalog.cards.values.filter {
-                    it.type == CardType.UNIT && !it.isChampion && it.region == Region.DEMACIA
+            val demaciaPool = CardCatalog.remembranceFollowerIds
+                .mapNotNull { CardCatalog.findCardOrNull(it) }
+                .ifEmpty {
+                    CardCatalog.cards.values.filter {
+                        it.type == CardType.UNIT && !it.isChampion && it.region == Region.DEMACIA && it.cost == 5
+                    }
                 }
-            }
             val chosenFollower = demaciaPool.randomOrNull(activeRng)
             if (chosenFollower != null) {
                 if (sourceIsPlayer && s.playerBoard.size < 6) {
@@ -1341,6 +1342,103 @@ internal fun resolveSingleSpellEffect(
                     s = summonEnemyUnitFromPool(s, chosenFollower, spendMana = 0, logs = logs, rng = activeRng)
                 }
             }
+        }
+        CardEffectType.BUFF_ALLY_STATS -> {
+            val allyBoard = if (sourceIsPlayer) s.playerBoard else s.enemyBoard
+            val chosen = if (targetUnitId != null) {
+                allyBoard.find { it.instanceId == targetUnitId && it.template.type != CardType.LANDMARK }
+            } else {
+                allyBoard
+                    .filter { it.template.type != CardType.LANDMARK }
+                    .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+            }
+            if (targetUnitId != null && chosen == null) {
+                logs.add("${card.name} bị mất mục tiêu nên vô hiệu!")
+            } else if (chosen != null) {
+                if (targetUnitId != null) {
+                    s = triggerFatedOnTarget(s, chosen.instanceId, sourceIsPlayer = sourceIsPlayer, logs = logs)
+                }
+                val boostPow = maxOf(0, card.effectValue)
+                val addKws = card.keywords.filter { it.category == KeywordCategory.COMBAT_POSITIVE || it == Keyword.EPHEMERAL }.toSet()
+                val isTempThisRound = card.id in CardCatalog.reforgeFragmentIds.values
+                val nextPowMap = s.roundTempPowerBuffs.toMutableMap()
+                val nextKwMap = s.roundTempKeywords.toMutableMap()
+                if (isTempThisRound) {
+                    if (boostPow > 0) {
+                        nextPowMap[chosen.instanceId] = (nextPowMap[chosen.instanceId] ?: 0) + boostPow
+                    }
+                    if (addKws.isNotEmpty()) {
+                        nextKwMap[chosen.instanceId] = (nextKwMap[chosen.instanceId] ?: emptySet()) + addKws
+                    }
+                }
+                val curBoard = if (sourceIsPlayer) s.playerBoard else s.enemyBoard
+                val updatedBoard = curBoard.map { u ->
+                    if (u.instanceId == chosen.instanceId) {
+                        val raw = u.copy(
+                            power = u.power + boostPow,
+                            keywords = u.keywords + addKws,
+                            impactStacks = u.impactStacks + card.impactStacks,
+                            hasBarrier = u.hasBarrier || addKws.contains(Keyword.BARRIER),
+                            hasSpellShield = u.hasSpellShield || addKws.contains(Keyword.SPELLSHIELD),
+                            hasDeathless = u.hasDeathless || addKws.contains(Keyword.DEATHLESS)
+                        )
+                        if (sourceIsPlayer) RoundEngine.applyPluckyPoroEmpowerment(raw) else raw
+                    } else u
+                }
+                s = if (sourceIsPlayer) {
+                    s.copy(playerBoard = updatedBoard, roundTempPowerBuffs = nextPowMap, roundTempKeywords = nextKwMap)
+                } else {
+                    s.copy(enemyBoard = updatedBoard, roundTempPowerBuffs = nextPowMap, roundTempKeywords = nextKwMap)
+                }
+                logs.add("${card.name} cường hóa ${chosen.template.name}!")
+                if (sourceIsPlayer) {
+                    s = RoundEngine.refreshEvolveAndSeenKeywords(s, logs)
+                } else {
+                    s = grantEnemyRoyalStrengthIfEligible(s, chosen.instanceId, logs)
+                }
+            }
+        }
+        CardEffectType.FORGE_STRONGEST -> {
+            val allyBoard = if (sourceIsPlayer) s.playerBoard else s.enemyBoard
+            val chosen = if (targetUnitId != null) {
+                allyBoard.find { it.instanceId == targetUnitId && it.template.type != CardType.LANDMARK }
+            } else {
+                allyBoard
+                    .filter { it.template.type != CardType.LANDMARK }
+                    .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+            }
+            if (targetUnitId != null && chosen == null) {
+                logs.add("${card.name} bị mất mục tiêu nên vô hiệu!")
+            } else if (chosen != null) {
+                if (targetUnitId != null) {
+                    s = triggerFatedOnTarget(s, chosen.instanceId, sourceIsPlayer = sourceIsPlayer, logs = logs)
+                }
+                s = forgeUnit(s, chosen.instanceId, isPlayer = sourceIsPlayer, logs = logs)
+            }
+        }
+        CardEffectType.TOSS_CARDS -> {
+            s = RoundEngine.tossCards(s, count = maxOf(1, card.effectValue), isPlayer = sourceIsPlayer, logs = logs)
+        }
+        CardEffectType.IMPROVISE_ALLY -> {
+            val allyBoard = if (sourceIsPlayer) s.playerBoard else s.enemyBoard
+            val chosen = if (targetUnitId != null) {
+                allyBoard.find { it.instanceId == targetUnitId && it.template.type != CardType.LANDMARK }
+            } else {
+                allyBoard
+                    .filter { it.template.type != CardType.LANDMARK }
+                    .maxWithOrNull(compareBy<UnitOnBoard> { it.effectivePower }.thenBy { it.health })
+            }
+            if (targetUnitId != null && chosen == null) {
+                logs.add("${card.name} bị mất mục tiêu nên vô hiệu!")
+            } else if (chosen != null) {
+                if (targetUnitId != null) {
+                    s = triggerFatedOnTarget(s, chosen.instanceId, sourceIsPlayer = sourceIsPlayer, logs = logs)
+                }
+                s = improviseUnit(s, chosen.instanceId, isPlayer = sourceIsPlayer, logs = logs, rng = activeRng)
+            }
+        }
+        CardEffectType.REFORGE_ACTION -> {
+            s = triggerReforge(s, isPlayer = sourceIsPlayer, logs = logs, rng = activeRng)
         }
         else -> {}
     }

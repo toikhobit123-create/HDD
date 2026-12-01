@@ -573,13 +573,10 @@ private fun SeamlessIceBattlefieldZone(
                         val isChallengedPreview = combat.phase == CombatPhase.COMBAT_DECLARE_ATTACK_PHASE &&
                             combat.challengedPairings[atk.instanceId] != null
                         val hasPullableEnemy = if (atk.keywords.contains(Keyword.CHALLENGER)) {
-                            combat.enemyBoard.any { it.template.type != CardType.LANDMARK && !it.isStunned && !it.isShackled }
+                            combat.enemyBoard.any { it.canBeChallenged }
                         } else {
                             combat.enemyBoard.any {
-                                (it.keywords.contains(Keyword.VULNERABLE) || it.keywords.contains(Keyword.AGITATED)) &&
-                                    it.template.type != CardType.LANDMARK &&
-                                    !it.isStunned &&
-                                    !it.isShackled
+                                (it.keywords.contains(Keyword.VULNERABLE) || it.keywords.contains(Keyword.AGITATED)) && it.canBeChallenged
                             }
                         }
                         val canPullHint = aiBlocker == null &&

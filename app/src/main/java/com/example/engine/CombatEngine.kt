@@ -416,8 +416,9 @@ object CombatEngine {
         unitId: String,
         isEnemy: Boolean,
         logs: MutableList<String>,
-        rng: Random = Random.Default
-    ): CombatState = CombatResolutionEngine.removeUnit(state, unitId, isEnemy, logs, rng)
+        rng: Random = Random.Default,
+        countsAsSlay: Boolean = true
+    ): CombatState = CombatResolutionEngine.removeUnit(state, unitId, isEnemy, logs, rng, countsAsSlay)
 
     fun recallUnit(
         state: CombatState,
@@ -527,4 +528,64 @@ object CombatEngine {
 
     internal fun checkGameOver(state: CombatState): CombatState =
         CombatResolutionEngine.checkGameOver(state)
+
+    fun tossCards(
+        state: CombatState,
+        count: Int,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf()
+    ): CombatState = RoundEngine.tossCards(state, count, isPlayer, logs)
+
+    fun forgeUnit(
+        state: CombatState,
+        unitId: String,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf()
+    ): CombatState = com.example.engine.forgeUnit(state, unitId, isPlayer, logs)
+
+    fun improviseUnit(
+        state: CombatState,
+        unitId: String,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf(),
+        rng: Random = Random.Default
+    ): CombatState = com.example.engine.improviseUnit(state, unitId, isPlayer, logs, rng)
+
+    fun triggerReforge(
+        state: CombatState,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf(),
+        rng: Random = Random.Default
+    ): CombatState = com.example.engine.triggerReforge(state, isPlayer, logs, rng)
+
+    fun attachCardToUnit(
+        state: CombatState,
+        attachTemplate: CardTemplate,
+        hostId: String,
+        hostIsPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf()
+    ): CombatState = com.example.engine.attachCardToUnit(state, attachTemplate, hostId, hostIsPlayer, logs)
+
+    fun summonAmbushUnit(
+        state: CombatState,
+        card: HandCardInstance,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf(),
+        rng: Random = Random.Default
+    ): Pair<CombatState, String?> = com.example.engine.summonAmbushUnit(state, card, isPlayer, logs, rng)
+
+    fun revealAmbushUnit(
+        state: CombatState,
+        unitId: String,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf()
+    ): CombatState = com.example.engine.revealAmbushUnit(state, unitId, isPlayer, logs)
+
+    fun applyDisguise(
+        state: CombatState,
+        unitId: String,
+        disguiseTemplate: CardTemplate,
+        isPlayer: Boolean = true,
+        logs: MutableList<String> = mutableListOf()
+    ): CombatState = com.example.engine.applyDisguise(state, unitId, disguiseTemplate, isPlayer, logs)
 }

@@ -722,6 +722,24 @@ object CardCatalog {
             description = "Chuyển tốc độ thi triển từ Chậm (Slow) thành Siêu Tốc (Burst).",
             playAtBurstSpeed = true,
             forSpellsOnly = true
+        ),
+        ItemTemplate(
+            id = "item_empty_mana_gem",
+            name = "Ngọc Mana",
+            rarity = Rarity.RARE,
+            category = ItemCategory.ECONOMY,
+            description = "Nhận 1 viên ngọc mana trống.",
+            forSpellsOnly = true,
+            onPlayGainEmptyManaGem = true
+        ),
+        ItemTemplate(
+            id = "item_hextech_fabricator_1",
+            name = "Máy Chế Tạo Hextech I",
+            rarity = Rarity.COMMON,
+            category = ItemCategory.TRIGGER,
+            description = "Ban cho đồng minh Mạnh Nhất của bạn 1 vật phẩm Thường ngẫu nhiên trong trận.",
+            forSpellsOnly = true,
+            onPlayGrantStrongestAllyRandomCommonItem = true
         )
     )
 
@@ -2133,8 +2151,167 @@ object CardCatalog {
             cost = 3, basePower = 3, baseHealth = 3, keywords = emptySet(),
             description = "Tinh Nhuệ.",
             subtype = "ELITE", isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        // --- TÙY TÙNG 5 TIÊU HAO DEMACIA (TƯỞNG NIỆM) ---
+        CardTemplate(
+            id = "card_linh_moi_tot_bung", name = "Lính Mới Tốt Bụng", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 5, baseHealth = 5, keywords = emptySet(),
+            description = "Khi ta được triệu hồi, trao Lá Chắn cho các đồng minh Đã Trang Bị trong vòng này.",
+            isCollectibleReward = false, rarity = Rarity.RARE
+        ),
+        CardTemplate(
+            id = "card_rong_dat", name = "Rồng Đất", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 0, baseHealth = 6, keywords = setOf(Keyword.FURY, Keyword.FORMIDABLE),
+            description = "Cuồng Nộ, Dũng Mãnh. Cuồng Nộ ban +0|+2 cho ta thay vì +1|+1.",
+            isDragon = true, isCollectibleReward = false, rarity = Rarity.EPIC
+        ),
+        CardTemplate(
+            id = "card_rong_thinh_no", name = "Rồng Thịnh Nộ", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 4, baseHealth = 5, keywords = setOf(Keyword.CHALLENGER, Keyword.FURY),
+            description = "Thách Đấu, Cuồng Nộ.",
+            isDragon = true, isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_sung_khung_dong_hanh", name = "Sừng Khủng Đồng Hành", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 5, baseHealth = 6, keywords = setOf(Keyword.SCOUT),
+            description = "Trinh Sát.",
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_tam_phap_ky_di", name = "Tầm Pháp Kỳ Dị", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 2, baseHealth = 3, keywords = setOf(Keyword.CHALLENGER),
+            description = "Thách Đấu. Khi ta được triệu hồi, ban Linh Hồn cho các đồng minh khác.",
+            isCollectibleReward = false, rarity = Rarity.RARE
+        ),
+        CardTemplate(
+            id = "card_tham_minh_ho_ve", name = "Thậm Minh Hộ Vệ", region = Region.DEMACIA, type = CardType.UNIT,
+            cost = 5, basePower = 5, baseHealth = 5, keywords = emptySet(),
+            description = "Khi ta được triệu hồi, ban cho ta Hút Máu và Kiên Cường nếu có đồng minh hy sinh trong vòng này.",
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        // --- CÔNG CỤ TÔI LUYỆN, VŨ KHÍ TỰ CHẾ (IMPROVISE) & MẢNH RÈN LẠI (REFORGE) ---
+        CardTemplate(
+            id = "card_forged_instrument", name = "Công Cụ Tôi Luyện", region = Region.FRELJORD, type = CardType.EQUIPMENT,
+            cost = 1, basePower = 1, baseHealth = 1, keywords = emptySet(),
+            description = "Trang Bị. Tạo ra khi Tôi Luyện đồng minh chưa có Trang Bị.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_scythe", name = "Lưỡi Hái Đánh Cá", region = Region.BILGEWATER, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 2, baseHealth = 1, keywords = setOf(Keyword.OVERWHELM),
+            description = "Trang Bị Tự Chế. +2|+1, Áp Đảo.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_pot_lid", name = "Khiên Nồi Chảo", region = Region.DEMACIA, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.TOUGH),
+            description = "Trang Bị Tự Chế. +2|+2, Kiên Cường.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_fishing_rod", name = "Cần Câu Mắc Lưỡi", region = Region.BILGEWATER, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 2, baseHealth = 1, keywords = setOf(Keyword.CHALLENGER),
+            description = "Trang Bị Tự Chế. +2|+1, Thách Đấu.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_hammer", name = "Búa Thợ Rèn", region = Region.FRELJORD, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 2, baseHealth = 1, keywords = setOf(Keyword.QUICK_ATTACK),
+            description = "Trang Bị Tự Chế. +2|+1, Tấn Công Nhanh.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_oar", name = "Sào Chống Thuyền", region = Region.BILGEWATER, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 2, baseHealth = 1, keywords = setOf(Keyword.IMPACT), impactStacks = 1,
+            description = "Trang Bị Tự Chế. +2|+1, Khí Lực 1.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_trophy", name = "Cúp Vàng", region = Region.BILGEWATER, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 1, baseHealth = 2, keywords = setOf(Keyword.ELUSIVE),
+            description = "Trang Bị Tự Chế. +1|+2, Huyền Ảo.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_torch", name = "Ngọn Đuốc", region = Region.NOXUS, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 3, baseHealth = 1, keywords = setOf(Keyword.FEARSOME),
+            description = "Trang Bị Tự Chế. +3|+1, Đáng Sợ.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_imp_trident", name = "Đinh Ba", region = Region.BILGEWATER, type = CardType.EQUIPMENT,
+            cost = 2, basePower = 2, baseHealth = 2, keywords = setOf(Keyword.SCOUT),
+            description = "Trang Bị Tự Chế. +2|+2, Trinh Sát.",
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_reforge_frag_1", name = "Mảnh Gươm Nhanh", region = Region.NOXUS, type = CardType.SPELL,
+            cost = 1, spellSpeed = SpellSpeed.FOCUS, keywords = setOf(Keyword.QUICK_ATTACK),
+            description = "Tập Trung. Ban Tấn Công Nhanh cho 1 đồng minh trong vòng này.",
+            effectType = CardEffectType.BUFF_ALLY_STATS, effectValue = 0,
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_reforge_frag_2", name = "Mảnh Gươm Áp Đảo", region = Region.NOXUS, type = CardType.SPELL,
+            cost = 1, spellSpeed = SpellSpeed.FOCUS, keywords = setOf(Keyword.OVERWHELM),
+            description = "Tập Trung. Ban Áp Đảo cho 1 đồng minh trong vòng này.",
+            effectType = CardEffectType.BUFF_ALLY_STATS, effectValue = 0,
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_reforge_frag_3", name = "Mảnh Gươm Sắc Bén", region = Region.NOXUS, type = CardType.SPELL,
+            cost = 1, spellSpeed = SpellSpeed.FOCUS, keywords = emptySet(),
+            description = "Tập Trung. Ban +2|+0 cho 1 đồng minh trong vòng này.",
+            effectType = CardEffectType.BUFF_ALLY_STATS, effectValue = 2,
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.COMMON
+        ),
+        CardTemplate(
+            id = "card_blade_of_the_exile", name = "Lưỡi Kiếm Lưu Đày", region = Region.NOXUS, type = CardType.SPELL,
+            cost = 1, spellSpeed = SpellSpeed.SLOW, keywords = setOf(Keyword.QUICK_ATTACK, Keyword.OVERWHELM),
+            description = "Chậm. Ban +2|+0, Tấn Công Nhanh và Áp Đảo cho 1 đồng minh.",
+            effectType = CardEffectType.BUFF_ALLY_STATS, effectValue = 2,
+            targeting = CardTargetingSpec(TargetType.UNIT, TargetSide.ALLY, 1, scope = EffectScope.SINGLE_TARGET),
+            isCollectibleReward = false, rarity = Rarity.EPIC
         )
     ).associateBy { it.id }
+
+    val remembranceFollowerIds: List<String> = listOf(
+        "card_linh_moi_tot_bung",
+        "card_rong_dat",
+        "card_rong_thinh_no",
+        "card_sung_khung_dong_hanh",
+        "card_tam_phap_ky_di",
+        "card_tham_minh_ho_ve"
+    )
+
+    val improvisedWeaponIds: List<String> = listOf(
+        "card_imp_scythe",
+        "card_imp_pot_lid",
+        "card_imp_fishing_rod",
+        "card_imp_hammer",
+        "card_imp_oar",
+        "card_imp_trophy",
+        "card_imp_torch",
+        "card_imp_trident"
+    )
+
+    val reforgeFragmentIds: Map<Int, String> = mapOf(
+        1 to "card_reforge_frag_1",
+        2 to "card_reforge_frag_2",
+        3 to "card_reforge_frag_3"
+    )
 
     fun championSpellIdFor(championCardId: String): String? = when (championCardId) {
         "card_tryndamere" -> "card_tryndamere_battle_fury"
@@ -2360,6 +2537,36 @@ object CardCatalog {
     fun getChampion(id: String): ChampionTemplate = champions.find { it.id == id } ?: run {
         logMissingId("champion", id)
         champions.first()
+    }
+
+    private val luxLevel20DeckItems: Map<String, List<String>> = mapOf(
+        "card_mageseeker_conservator" to listOf("item_studded_leather", "item_common_philosophers_stone"),
+        "card_lux_brightsteel_protector" to listOf("item_common_locket_iron_solari"),
+        "card_mageseeker_persuader" to listOf("item_dragon_tooth", "item_giants_belt"),
+        "card_lux_laurent_protege" to listOf("item_studded_leather"),
+        "card_succession" to listOf("item_empty_mana_gem"),
+        "card_vanguard_sergeant" to listOf("item_savage_shield"),
+        "card_mageseeker_investigator" to listOf("item_common_serrated_dirk"),
+        "card_remembrance" to listOf("item_hextech_fabricator_1")
+    )
+
+    fun applyLevelDeckItems(
+        championId: String,
+        baseDeck: List<DeckCardEntry>,
+        championLevel: Int
+    ): List<DeckCardEntry> {
+        if (championId == "champ_lux" && championLevel >= 20) {
+            return baseDeck.map { entry ->
+                val luxItems = luxLevel20DeckItems[entry.cardId].orEmpty()
+                entry.copy(attachedItemIds = entry.attachedItemIds + luxItems)
+            }
+        }
+        return baseDeck.mapIndexed { idx, entry ->
+            val bonusItems = mutableListOf<String>()
+            if (championLevel >= 10 && idx == 1) bonusItems.add("item_studded_leather")
+            if (championLevel >= 20 && idx == 6) bonusItems.add("item_charging_sigil")
+            entry.copy(attachedItemIds = entry.attachedItemIds + bonusItems)
+        }
     }
 
     data class ReinforcementPackage(

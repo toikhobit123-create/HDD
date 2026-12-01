@@ -8,6 +8,7 @@ import com.example.model.CardTemplate
 import com.example.model.CardType
 import com.example.model.GlobalMutator
 import com.example.model.HandCardInstance
+import com.example.model.ItemTemplate
 import com.example.model.Keyword
 import com.example.model.MapNode
 import com.example.model.PowerTemplate
@@ -39,7 +40,8 @@ data class SpellStackEntry(
     val sourceIsPlayer: Boolean,
     val card: CardTemplate,
     val targetUnitId: String? = null,
-    val damageBonus: Int = 0
+    val damageBonus: Int = 0,
+    val attachedItems: List<ItemTemplate> = emptyList()
 )
 
 @Immutable
@@ -187,6 +189,14 @@ data class CombatState(
     val enemyDeckTrapsCount: Int = 0,
     val enemyTopDeckFlashbombs: List<Int> = emptyList(),
     val playerSlainCount: Int = 0,
+    val playerHallowedDeadCount: Int = 0,
+    val enemyHallowedDeadCount: Int = 0,
+    val playerReforgeFragments: Set<Int> = emptySet(),
+    val enemyReforgeFragments: Set<Int> = emptySet(),
+    val playerSpellsAndSkillsLastRound: Int = 0,
+    val playerSpellsAndSkillsThisRound: Int = 0,
+    val playedCardIdsThisGame: Set<String> = emptySet(),
+    val playedRegionsThisGame: Set<Region> = emptySet(),
     val leveledUpPlayerChampionIds: Set<String> = emptySet(),
     val leveledUpEnemyChampionIds: Set<String> = emptySet(),
     val pendingTransformChoice: PendingFollowerTransform? = null,
@@ -198,6 +208,11 @@ data class CombatState(
     val rngSeed: Long? = null,
     val rngCounter: Int = 0
 ) {
+    val isFlowActive: Boolean
+        get() = playerSpellsAndSkillsLastRound >= 2
+
+    fun isNewCard(cardId: String): Boolean = cardId !in playedCardIdsThisGame
+
     val enemyHandCount: Int
         get() = enemyHand.size
 

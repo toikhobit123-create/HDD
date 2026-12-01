@@ -446,7 +446,7 @@ class LuxDeckUnitTest {
         assertEquals(SpellSpeed.BURST, s.effectiveSpellSpeed(spark1.template))
         assertTrue(spark1.attachedItems.any { it.id == "item_stopwatch" })
 
-        s = CombatEngine.resolveSpellStack(s).copy(priorityHolder = PriorityHolder.PLAYER)
+        s = CombatEngine.resolveSpellStack(s, rng = kotlin.random.Random(1)).copy(priorityHolder = PriorityHolder.PLAYER)
 
         // Step 2: Cast discounted For Demacia! (5 mana) -> 3★ does NOT re-trigger
         s = CombatEngine.playCardFromHand(s, discountedForDemacia.instanceId)
@@ -495,5 +495,336 @@ class LuxDeckUnitTest {
         s = CombatEngine.toggleUnitAttack(s, "u_lux")
         s = CombatEngine.commitPlayerAttack(s)
         assertEquals(2, s.playerHand.count { it.template.id == "card_final_spark" })
+    }
+
+    @Test
+    fun `lux level 20 attaches exact items to all 8 deck cards while below level 20 does not`() {
+        val lux = CardCatalog.getChampion("champ_lux")
+        val lv19Deck = CardCatalog.applyLevelDeckItems("champ_lux", lux.baseDeck, 19)
+            .associateBy { it.cardId }
+        assertTrue(lv19Deck.getValue("card_succession").attachedItemIds.isEmpty())
+        assertTrue(lv19Deck.getValue("card_remembrance").attachedItemIds.isEmpty())
+        assertTrue(lv19Deck.getValue("card_lux_brightsteel_protector").attachedItemIds.isEmpty())
+
+        val lv20Deck = CardCatalog.applyLevelDeckItems("champ_lux", lux.baseDeck, 20)
+            .associateBy { it.cardId }
+
+        assertEquals(emptyList<String>(), lv20Deck.getValue("card_lux").attachedItemIds)
+        assertEquals(
+            listOf("item_studded_leather", "item_common_philosophers_stone"),
+            lv20Deck.getValue("card_mageseeker_conservator").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_common_locket_iron_solari"),
+            lv20Deck.getValue("card_lux_brightsteel_protector").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_dragon_tooth", "item_giants_belt"),
+            lv20Deck.getValue("card_mageseeker_persuader").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_studded_leather"),
+            lv20Deck.getValue("card_lux_laurent_protege").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_empty_mana_gem"),
+            lv20Deck.getValue("card_succession").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_savage_shield"),
+            lv20Deck.getValue("card_vanguard_sergeant").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_common_serrated_dirk"),
+            lv20Deck.getValue("card_mageseeker_investigator").attachedItemIds
+        )
+        assertEquals(
+            listOf("item_hextech_fabricator_1"),
+            lv20Deck.getValue("card_remembrance").attachedItemIds
+        )
+    }
+
+    @Test
+    fun `lux level 20 deck items execute accurately in combat`() {
+        val lux = CardCatalog.getChampion("champ_lux")
+        val adv = AdventureCatalog.adventures.first()
+        val node = adv.mapNodes.first()
+        val lv20Deck = CardCatalog.applyLevelDeckItems("champ_lux", lux.baseDeck, 20)
+        val run = RunState(
+            runId = "run_lux_lv20",
+            adventureId = adv.id,
+            championId = "champ_lux",
+            currentNodeId = node.id,
+            completedNodeIds = emptyList(),
+            currentNexusHp = 30,
+            maxNexusHp = 30,
+            gold = 0,
+            rerollsRemaining = 0,
+            revivesRemaining = 0,
+            runDeck = lv20Deck
+        )
+        val encounter = CombatEngine.createEncounter(
+            runState = run,
+            loadout = ChampionLoadout("champ_lux", isUnlocked = true, starLevel = 1, championLevel = 20),
+            adventure = adv,
+            node = node,
+            rngSeed = 42L
+        )
+        val allCards = encounter.playerHand + encounter.playerDrawPile
+        fun takeFirst(cardId: String) = allCards.first { it.template.id == cardId }
+
+        val conservator = takeFirst("card_mageseeker_conservator")
+        val protector = takeFirst("card_lux_brightsteel_protector")
+        val persuader = takeFirst("card_mageseeker_persuader")
+        val protege = takeFirst("card_lux_laurent_protege")
+        val succession = takeFirst("card_succession")
+        val sergeant = takeFirst("card_vanguard_sergeant")
+        val investigator = takeFirst("card_mageseeker_investigator")
+        val remembrance = takeFirst("card_remembrance")
+
+        // Part 1: Summon upgraded followers & play Succession (Ngọc Mana)
+        val fillerDraw = RoundEngine.createHandInstance(CardCatalog.getCard("card_lux_prismatic_barrier"))
+        var s = encounter.copy(
+            playerMana = 10,
+            playerMaxMana = 10,
+            playerSpellMana = 3,
+            playerBoard = emptyList(),
+            enemyBoard = emptyList(),
+            playerHand = listOf(conservator, protector, persuader, protege, sergeant, investigator),
+            playerDrawPile = listOf(fillerDraw),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+
+        // 1. Tầm Pháp Hộ Vệ: +1|+1 (2|2) and draws 1 on summon
+        s = CombatEngine.playCardFromHand(s, conservator.instanceId)
+        val uConservator = s.playerBoard.single { it.template.id == "card_mageseeker_conservator" }
+        assertEquals(2, uConservator.power)
+        assertEquals(2, uConservator.health)
+        assertTrue(s.playerDrawPile.isEmpty())
+        assertTrue(s.playerHand.any { it.instanceId == fillerDraw.instanceId })
+
+        // 2. Vệ Binh Giáp Sắt: enters with Barrier from Locket of the Iron Solari
+        s = CombatEngine.playCardFromHand(
+            s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER),
+            protector.instanceId,
+            targetUnitId = uConservator.instanceId
+        )
+        val uProtector = s.playerBoard.single { it.template.id == "card_lux_brightsteel_protector" }
+        assertTrue(uProtector.hasBarrier)
+
+        // 3. Tầm Pháp Thuyết Giả: +1|+1 & Fury + 0|+2 => 4|5 with Fury
+        s = CombatEngine.playCardFromHand(s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER), persuader.instanceId)
+        val uPersuader = s.playerBoard.single { it.template.id == "card_mageseeker_persuader" }
+        assertEquals(4, uPersuader.power)
+        assertEquals(5, uPersuader.health)
+        assertTrue(uPersuader.keywords.contains(Keyword.FURY))
+
+        // 4. Môn Đệ Laurent: +1|+1 => 3|5 with Challenger
+        s = CombatEngine.playCardFromHand(s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER), protege.instanceId)
+        val uProtege = s.playerBoard.single { it.template.id == "card_lux_laurent_protege" }
+        assertEquals(3, uProtege.power)
+        assertEquals(5, uProtege.health)
+        assertTrue(uProtege.keywords.contains(Keyword.CHALLENGER))
+
+        // 6. Trung Sĩ Tiên Phong: +1|+3 => 4|6
+        s = CombatEngine.playCardFromHand(s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER), sergeant.instanceId)
+        val uSergeant = s.playerBoard.single { it.template.id == "card_vanguard_sergeant" }
+        assertEquals(4, uSergeant.power)
+        assertEquals(6, uSergeant.health)
+
+        // 7. Tầm Pháp Tưởng Khách: Challenger
+        s = CombatEngine.playCardFromHand(s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER), investigator.instanceId)
+        val uInvestigator = s.playerBoard.single { it.template.id == "card_mageseeker_investigator" }
+        assertTrue(uInvestigator.keywords.contains(Keyword.CHALLENGER))
+
+        // 5. Kế Thừa (Ngọc Mana): grants 1 empty mana gem
+        var manaState = luxState(playerMana = 3, playerMaxMana = 3, playerSpellMana = 0).copy(
+            playerHand = listOf(succession),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        manaState = CombatEngine.playCardFromHand(manaState, succession.instanceId)
+        assertEquals(1, manaState.pendingEmptyManaGems)
+        manaState = CombatEngine.resolveSpellStack(manaState)
+        val nextRoundManaState = RoundEngine.advanceToNextRound(manaState, mutableListOf())
+        // Round 1 -> Round 2 normal max mana (4) + 1 empty mana gem = 5 max mana
+        assertEquals(5, nextRoundManaState.playerMaxMana)
+
+        // 8. Tưởng Niệm (Máy Chế Tạo Hextech I): grants strongest ally 1 random Common item
+        val commonIds = CardCatalog.commonMapItems.map { it.id }.toSet()
+        val sergeantOnBoard = UnitOnBoard("u_strong", CardCatalog.getCard("card_vanguard_sergeant"), true, 6, 6, 6, emptySet())
+        val weakOnBoard = UnitOnBoard("u_weak", CardCatalog.getCard("card_cithria"), true, 2, 2, 2, emptySet())
+        var hextechState = luxState(playerMana = 10, playerSpellMana = 0).copy(
+            playerBoard = listOf(weakOnBoard, sergeantOnBoard),
+            playerHand = listOf(remembrance),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        hextechState = CombatEngine.playCardFromHand(hextechState, remembrance.instanceId)
+        hextechState = CombatEngine.resolveSpellStack(hextechState)
+        val updatedStrongest = hextechState.playerBoard.single { it.instanceId == "u_strong" }
+        assertEquals(1, updatedStrongest.attachedItems.size)
+        val grantedItem = updatedStrongest.attachedItems.single()
+        assertTrue("Expected a Common map item, got ${grantedItem.id}", grantedItem.id in commonIds)
+        assertEquals(6 + grantedItem.bonusPower + grantedItem.spiritStacks, updatedStrongest.power)
+        assertEquals(6 + grantedItem.bonusHealth + grantedItem.spiritStacks, updatedStrongest.health)
+        grantedItem.allGrantedKeywords.forEach { kw ->
+            assertTrue("Expected granted keyword $kw", updatedStrongest.keywords.contains(kw))
+        }
+
+        // Edge case: Casting Remembrance on an empty board summons a 5-cost ally first, then grants it a random Common item
+        var emptyBoardState = luxState(playerMana = 10, playerSpellMana = 0).copy(
+            playerBoard = emptyList(),
+            playerHand = listOf(remembrance),
+            phase = CombatPhase.MAIN_ACTION_PHASE,
+            priorityHolder = PriorityHolder.PLAYER
+        )
+        emptyBoardState = CombatEngine.playCardFromHand(emptyBoardState, remembrance.instanceId)
+        emptyBoardState = CombatEngine.resolveSpellStack(emptyBoardState)
+        assertEquals(1, emptyBoardState.playerBoard.size)
+        val summonedAndBuffed = emptyBoardState.playerBoard.single()
+        assertEquals(1, summonedAndBuffed.attachedItems.size)
+        assertTrue(summonedAndBuffed.attachedItems.single().id in commonIds)
+    }
+
+    @Test
+    fun `remembrance randomly summons from the 6 new demacia 5-cost followers with portraits`() {
+        val expectedPool = setOf(
+            "card_linh_moi_tot_bung",
+            "card_rong_dat",
+            "card_rong_thinh_no",
+            "card_sung_khung_dong_hanh",
+            "card_tam_phap_ky_di",
+            "card_tham_minh_ho_ve"
+        )
+        assertEquals(expectedPool, CardCatalog.remembranceFollowerIds.toSet())
+        expectedPool.forEach { cardId ->
+            val card = CardCatalog.getCard(cardId)
+            assertEquals(Region.DEMACIA, card.region)
+            assertEquals(5, card.cost)
+            assertNotNull("Expected portrait for $cardId", cardPortraitRes(cardId))
+            assertTrue("Expected full frame art for $cardId", isFullFrameCardArt(cardId))
+        }
+
+        val summonedIds = mutableSetOf<String>()
+        val remembrance = RoundEngine.createHandInstance(CardCatalog.getCard("card_remembrance"))
+        for (seed in 1L..40L) {
+            var s = luxState(playerMana = 10, playerSpellMana = 0).copy(
+                playerHand = listOf(remembrance),
+                rngSeed = seed
+            )
+            s = CombatEngine.playCardFromHand(s, remembrance.instanceId)
+            s = CombatEngine.resolveSpellStack(s)
+            val summoned = s.playerBoard.single()
+            assertTrue("Unexpected summoned unit ${summoned.template.id}", summoned.template.id in expectedPool)
+            summonedIds.add(summoned.template.id)
+        }
+        assertEquals("Expected all 6 Remembrance followers to be reachable across seeds", expectedPool, summonedIds)
+    }
+
+    @Test
+    fun `all 6 demacia 5-cost followers execute their stats keywords and abilities accurately`() {
+        val equip = CardCatalog.getCard("card_forged_blade")
+        val equippedAlly = UnitOnBoard(
+            instanceId = "u_eq",
+            template = CardCatalog.getCard("card_cithria"),
+            ownerIsPlayer = true,
+            power = 4,
+            health = 4,
+            maxHealth = 4,
+            keywords = emptySet(),
+            equippedGear = equip,
+            equippedGearName = equip.name
+        )
+        val unequippedAlly = UnitOnBoard(
+            instanceId = "u_uneq",
+            template = CardCatalog.getCard("card_vanguard_defender"),
+            ownerIsPlayer = true,
+            power = 2,
+            health = 2,
+            maxHealth = 2,
+            keywords = setOf(Keyword.TOUGH)
+        )
+
+        // 1. Lính Mới Tốt Bụng (5|5): grants Barrier only to equipped allies
+        var s = luxState(playerMana = 10, playerBoard = listOf(equippedAlly, unequippedAlly))
+        val recruit = RoundEngine.createHandInstance(CardCatalog.getCard("card_linh_moi_tot_bung"))
+        s = CombatEngine.playCardFromHand(s.copy(playerHand = listOf(recruit)), recruit.instanceId)
+        assertTrue(s.playerBoard.single { it.instanceId == "u_eq" }.hasBarrier)
+        assertFalse(s.playerBoard.single { it.instanceId == "u_uneq" }.hasBarrier)
+
+        // 2. Tầm Pháp Kỳ Dị (2|3 Challenger): grants Spirit (+1|+1 & SPIRIT) to OTHER allies
+        val mage = RoundEngine.createHandInstance(CardCatalog.getCard("card_tam_phap_ky_di"))
+        s = CombatEngine.playCardFromHand(s.copy(playerMana = 10, priorityHolder = PriorityHolder.PLAYER, playerHand = listOf(mage)), mage.instanceId)
+        val buffedEq = s.playerBoard.single { it.instanceId == "u_eq" }
+        val summonedMage = s.playerBoard.single { it.template.id == "card_tam_phap_ky_di" }
+        assertEquals(5, buffedEq.power)
+        assertEquals(5, buffedEq.health)
+        assertEquals(1, buffedEq.spiritStacks)
+        assertTrue(buffedEq.keywords.contains(Keyword.SPIRIT))
+        assertEquals(2, summonedMage.power)
+        assertEquals(3, summonedMage.health)
+        assertTrue(summonedMage.keywords.contains(Keyword.CHALLENGER))
+
+        // 3. Rồng Đất (0|6 Fury + Formidable): Fury kill grants +0|+2 instead of +1|+1
+        val earthDragonCard = CardCatalog.getCard("card_rong_dat")
+        assertTrue(earthDragonCard.isDragon)
+        val earthDragonUnit = UnitOnBoard(
+            instanceId = "u_edrag",
+            template = earthDragonCard,
+            ownerIsPlayer = true,
+            power = earthDragonCard.basePower,
+            health = earthDragonCard.baseHealth,
+            maxHealth = earthDragonCard.baseHealth,
+            keywords = earthDragonCard.keywords
+        )
+        assertEquals(6, earthDragonUnit.strikePower)
+        val victimEnemy = UnitOnBoard("e_1", CardCatalog.getCard("card_spiderling"), false, 1, 1, 1, emptySet())
+        var dragonState = luxState(playerBoard = listOf(earthDragonUnit), enemyBoard = listOf(victimEnemy))
+        dragonState = CombatResolutionEngine.performNonCombatStrike(
+            state = dragonState,
+            strikerId = "u_edrag",
+            strikerIsPlayer = true,
+            targetId = "e_1",
+            targetIsEnemy = true,
+            logs = mutableListOf()
+        )
+        val afterFuryDragon = dragonState.playerBoard.single()
+        assertEquals(0, afterFuryDragon.power)
+        assertEquals(8, afterFuryDragon.health)
+        assertEquals(8, afterFuryDragon.maxHealth)
+
+        // 4. Rồng Thịnh Nộ (4|5 Dragon Challenger Fury) & Sừng Khủng Đồng Hành (5|6 Scout)
+        val furyDragon = CardCatalog.getCard("card_rong_thinh_no")
+        assertTrue(furyDragon.isDragon)
+        assertEquals(4, furyDragon.basePower)
+        assertEquals(5, furyDragon.baseHealth)
+        assertEquals(setOf(Keyword.CHALLENGER, Keyword.FURY), furyDragon.keywords)
+
+        val horned = CardCatalog.getCard("card_sung_khung_dong_hanh")
+        assertEquals(5, horned.basePower)
+        assertEquals(6, horned.baseHealth)
+        assertEquals(setOf(Keyword.SCOUT), horned.keywords)
+
+        // 5. Thậm Minh Hộ Vệ (5|5): gains Lifesteal + Tough only if an ally died this round
+        val guardianCard = RoundEngine.createHandInstance(CardCatalog.getCard("card_tham_minh_ho_ve"))
+        val noDeathState = CombatEngine.playCardFromHand(
+            luxState(playerMana = 10).copy(playerHand = listOf(guardianCard)),
+            guardianCard.instanceId
+        )
+        assertTrue(noDeathState.playerBoard.single().keywords.isEmpty())
+
+        val withDeathState = CombatEngine.playCardFromHand(
+            luxState(playerMana = 10).copy(
+                playerAlliesDiedCountThisRound = 1,
+                playerAllyDiedThisRound = true,
+                playerHand = listOf(guardianCard)
+            ),
+            guardianCard.instanceId
+        )
+        val buffedGuardian = withDeathState.playerBoard.single()
+        assertTrue(buffedGuardian.keywords.contains(Keyword.LIFESTEAL))
+        assertTrue(buffedGuardian.keywords.contains(Keyword.TOUGH))
     }
 }

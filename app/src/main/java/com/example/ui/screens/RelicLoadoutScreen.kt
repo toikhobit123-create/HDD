@@ -412,6 +412,7 @@ fun RelicLoadoutOverlay(
     if (showDeckDialog) {
         StarterDeckPreviewDialog(
             champion = champion,
+            championLevel = loadout.championLevel,
             onDismiss = { showDeckDialog = false }
         )
     }
@@ -1836,9 +1837,13 @@ fun buildRelicDescriptionAnnotatedString(description: String): AnnotatedString {
 @Composable
 private fun StarterDeckPreviewDialog(
     champion: ChampionTemplate,
+    championLevel: Int = 1,
     onDismiss: () -> Unit
 ) {
-    val totalCards = remember(champion.baseDeck) { champion.baseDeck.sumOf { it.copies } }
+    val effectiveDeck = remember(champion.id, champion.baseDeck, championLevel) {
+        CardCatalog.applyLevelDeckItems(champion.id, champion.baseDeck, championLevel)
+    }
+    val totalCards = remember(effectiveDeck) { effectiveDeck.sumOf { it.copies } }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1866,7 +1871,7 @@ private fun StarterDeckPreviewDialog(
                     .heightIn(max = 320.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(champion.baseDeck, key = { it.cardId }) { entry ->
+                items(effectiveDeck, key = { it.cardId }) { entry ->
                     val card: CardTemplate = CardCatalog.getCard(entry.cardId)
                     val attachedItems: List<ItemTemplate> = entry.attachedItemIds.mapNotNull { CardCatalog.findItemOrNull(it) }
                     val baseCost = if (attachedItems.any { it.overrideCostToOne }) 1 else card.cost

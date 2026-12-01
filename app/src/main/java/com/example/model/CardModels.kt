@@ -58,7 +58,9 @@ data class ItemTemplate(
     val onPlayExactCopy: Boolean = false,
     val refillCostManaOnSummon: Boolean = false,
     val onSummonCaptureStrongest: Boolean = false,
-    val onPlayStrikeStrongestEnemyMutual: Boolean = false
+    val onPlayStrikeStrongestEnemyMutual: Boolean = false,
+    val onPlayGainEmptyManaGem: Boolean = false,
+    val onPlayGrantStrongestAllyRandomCommonItem: Boolean = false
 ) {
     val allGrantedKeywords: Set<Keyword>
         get() = if (grantedKeyword != null) grantedKeywords + grantedKeyword else grantedKeywords
@@ -164,7 +166,10 @@ enum class CardEffectType {
     FINAL_SPARK_DAMAGE,
     FOR_DEMACIA_BUFF,
     SUMMON_DAUNTLESS_VANGUARD,
-    REMEMBRANCE_SUMMON
+    REMEMBRANCE_SUMMON,
+    TOSS_CARDS,
+    IMPROVISE_ALLY,
+    REFORGE_ACTION
 }
 
 /** 1. Loại mục tiêu người chơi có thể chỉ định */
@@ -341,7 +346,12 @@ data class UnitOnBoard(
     val capturedUnits: List<UnitOnBoard> = emptyList(),
     val diedAtLevel: Int? = null,
     val killCount: Int = 0,
-    val hasMageseekerBuffApplied: Boolean = false
+    val hasMageseekerBuffApplied: Boolean = false,
+    val equippedGearForgeBonus: Int = 0,
+    val isAttachBond: Boolean = false,
+    val isHiddenAmbush: Boolean = false,
+    val disguisedAs: CardTemplate? = null,
+    val ambushOriginalTemplate: CardTemplate? = null
 ) {
     val effectivePower: Int
         get() = when {
@@ -366,7 +376,14 @@ data class UnitOnBoard(
             !keywords.contains(Keyword.IMMOBILE) &&
             !keywords.contains(Keyword.CANT_BLOCK)
 
-    fun canBlockAttacker(attacker: UnitOnBoard): Boolean {
+    val canBeChallenged: Boolean
+        get() = template.type != CardType.LANDMARK &&
+            !isStunned &&
+            !isShackled &&
+            !keywords.contains(Keyword.IMMOBILE)
+
+    fun canBlockAttacker(attacker: UnitOnBoard, forcedByChallenge: Boolean = false): Boolean {
+        if (forcedByChallenge) return canBeChallenged
         if (!canBlock) return false
         if (attacker.keywords.contains(Keyword.ELUSIVE) &&
             !keywords.contains(Keyword.ELUSIVE) &&
